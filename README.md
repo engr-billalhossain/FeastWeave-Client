@@ -15,7 +15,7 @@ npm run dev
 
 Open [the client](http://localhost:3000). **API online** confirms that the browser received a valid response from [the health endpoint](http://localhost:5000/api/v1/health). Use **Check now** for another sample. The chart keeps up to 12 successful checks in memory. If the server is stopped, the page still loads and offers a retry.
 
-To change the API address, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL` to the API base including `/api/v1`. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code.
+To change the API address, set `NEXT_PUBLIC_API_URL` in `.env` at the client repository root. Include `/api/v1` in the URL. Git ignores this local file. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code.
 
 | Command                                   | Purpose                                         |
 | ----------------------------------------- | ----------------------------------------------- |
