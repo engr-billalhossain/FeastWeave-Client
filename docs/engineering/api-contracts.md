@@ -25,6 +25,10 @@ Example validation response, HTTP 422
 }
 ```
 
+## Service health
+
+Public `GET /api/v1/health` returns HTTP 200 with `{"data":{"status":"ok"}}` and `Cache-Control: no-store`. The unversioned `GET /health` alias supports infrastructure probes. This check confirms that the API can serve requests. It does not test database or integration readiness. The `X-Request-Id` response header identifies the corresponding request log entry.
+
 ## Identity and profiles
 
 Better Auth owns `/api/auth/*` and its own response format. Use its client for email signup, email sign-in, Google social signup/sign-in, verified profile and email changes, session retrieval and sign-out. Mount the adapter and JWT plugin on Express. Use [session-issued tokens and JWKS](https://better-auth.com/docs/plugins/jwt) at `GET /api/auth/token` and `GET /api/auth/jwks`. Refresh a token through an active session only. Reject privileged signup fields on both entry paths.

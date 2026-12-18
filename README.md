@@ -1,8 +1,38 @@
-# FeastWeave
+# FeastWeave Client
 
 FeastWeave connects event organizers with catering businesses. Customers compare menus and request service at a fixed price per guest. Managers confirm availability and record delivery. Administrators manage access, moderate the catalogue and investigate booking or payment issues.
 
-**Project status** — Product and engineering design. This repository contains specifications, interface designs and a delivery plan. Application code, deployment configuration and automated product tests are still to come.
+**Project status** — The App Router starter page checks connectivity to the separate Express API. The booking flow below describes the planned product.
+
+## Local development
+
+Use npm with Node.js 22.22.2+ on the 22.x line, 24.15+ on the 24.x line, or 26+. Run these commands in this repository and in the separate FeastWeave Server repository, using a terminal for each.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [the client](http://localhost:3000). **API online** confirms that the browser received a valid response from [the health endpoint](http://localhost:5000/api/v1/health). Use **Check now** for another sample. The chart keeps up to 12 successful checks in memory. If the server is stopped, the page still loads and offers a retry.
+
+To change the API address, copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL` to the API base including `/api/v1`. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code.
+
+| Command                                   | Purpose                                         |
+| ----------------------------------------- | ----------------------------------------------- |
+| `npm run dev`                             | Start Next.js with Turbopack                    |
+| `npm run build`                           | Create a production build                       |
+| `npm start`                               | Serve the production build                      |
+| `npm test`                                | Run the status panel and form tests in jsdom    |
+| `npm run typecheck`                       | Generate route types and run TypeScript         |
+| `npm run lint`                            | Check TypeScript, Next.js and React Hooks rules |
+| `npm run format` / `npm run format:check` | Apply or check Prettier formatting              |
+
+## Client structure
+
+- `src/app/` contains the Next.js App Router layout, page, Tailwind CSS theme, TanStack Query provider, Motion preferences and Sonner notifications.
+- `components.json` configures shadcn/ui. Shared components live under `src/components/ui/` and use the `@/lib/utils` class helper. Add components with `npx shadcn@latest add <component>`.
+- `src/components/health-panel.tsx` shows the live health check with Lucide React icons and a Recharts chart. `src/components/refresh-form.tsx` uses React Hook Form and Zod to validate the refresh interval.
+- `src/lib/health.ts` calls the API and validates the JSON response. The page can be built without a running server.
 
 ## How a booking works
 
@@ -13,12 +43,12 @@ FeastWeave connects event organizers with catering businesses. Customers compare
 
 ## Documentation
 
-| Area | Start here | Related documents |
-| --- | --- | --- |
-| Product | [Product overview](docs/product/overview.md) | [Feature requirements](docs/product/requirements.md) · [Business rules](docs/product/business-rules.md) · [User stories](docs/product/user-stories.md) |
-| Design | [Screens and routes](docs/design/screens.md) | [Design system](docs/design/design-system.md) |
-| Engineering | [System architecture](docs/engineering/architecture.md) | [HTTP API](docs/engineering/api-contracts.md) · [MongoDB data model](docs/engineering/data-model.md) |
-| Delivery | [Implementation plan](docs/delivery/implementation-plan.md) | [Test coverage](docs/delivery/test-coverage.md) · [Test plan](docs/delivery/test-plan.md) |
+| Area        | Start here                                                  | Related documents                                                                                                                                      |
+| ----------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Product     | [Product overview](docs/product/overview.md)                | [Feature requirements](docs/product/requirements.md) · [Business rules](docs/product/business-rules.md) · [User stories](docs/product/user-stories.md) |
+| Design      | [Screens and routes](docs/design/screens.md)                | [Design system](docs/design/design-system.md)                                                                                                          |
+| Engineering | [System architecture](docs/engineering/architecture.md)     | [HTTP API](docs/engineering/api-contracts.md) · [MongoDB data model](docs/engineering/data-model.md)                                                   |
+| Delivery    | [Implementation plan](docs/delivery/implementation-plan.md) | [Test coverage](docs/delivery/test-coverage.md) · [Test plan](docs/delivery/test-plan.md)                                                              |
 
 ## Planned architecture
 
