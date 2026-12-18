@@ -1,0 +1,155 @@
+# HTTP API contracts
+
+These proposed contracts define how the [web client and Express API](architecture.md) exchange data. JSON examples illustrate payloads. Apply the [access matrix](../product/business-rules.md#br01-identity-and-access) to every protected operation.
+
+## Common protocol
+
+- Domain base `/api/v1` over HTTPS. Paths below are relative to it except Better Auth. `:id` is a path parameter. Use JSON for domain requests and responses, multipart for image uploads and provider-defined forms for gateway callbacks.
+- Public reads expose published fields only. For protected routes send `Authorization: Bearer <Better Auth JWT>`. The API resolves current access and scopes objects in MongoDB. C means Customer, M means assigned Catering Manager and A means Admin. “Own” includes every nested item, search result, count and aggregate. Broad Admin access is limited to the operations listed here.
+- Success uses `data` and optional `meta`. A paginated list includes `page`, `pageSize`, `total` and `totalPages` after filtering. Proposed defaults are page 1, size 12, maximum 50. Enforce an allowlist of scalar filters and sort keys. Apply a stable ID tie-breaker. A valid empty result gives 200 with an empty array.
+- IDs are opaque strings, instants are ISO 8601 UTC, event dates are local `YYYY-MM-DD` and monetary fields ending in `Minor` are integer BDT minor units. Convert user-entered prices at the form boundary. Use exact decimal strings for provider integration.
+- Reject unknown write fields, invalid identifiers, malformed numbers and nested query operators. Server-supplied identity, role, price snapshots, payment status and timestamps cannot be set in ordinary user payloads. A validated catalogue rate is allowed only in package administration, subject to manager ownership or an audited Admin correction.
+- Send `Idempotency-Key` for booking creation and checkout. Bind it to principal, operation, target and a normalized input digest. Same intent returns the existing result. Different input under the same key returns 409. For changes to profiles, packages, categories, roles, cases and booking stages, supply the current version via `If-Match` with a quoted version number. Return updated version on success, 428 if absent and 412 if stale.
+- Domain status codes include 200 read/update, 201 created, 202 verification pending, 204 removal, 400 malformed, 401 invalid identity, 403 disallowed operation, 404 missing or outside scope, 409 business conflict, 413 oversized body, 422 field errors, 429 rate limit and 503 unavailable dependency. Unknown server failures return a safe 500 with a request ID.
+
+Example validation response, HTTP 422
+
+```json
+{
+  "error": {
+    "code": "GUEST_MINIMUM",
+    "message": "This package requires at least 100 guests.",
+    "fields": { "guestCount": ["Enter 100 or more."] },
+    "requestId": "req-example"
+  }
+}
+```
+
+## Identity and profiles
+
+Better Auth owns `/api/auth/*` and its own response format. Use its client for email signup, email sign-in, Google social signup/sign-in, verified profile and email changes, session retrieval and sign-out. Mount the adapter and JWT plugin on Express. Use [session-issued tokens and JWKS](https://better-auth.com/docs/plugins/jwt) at `GET /api/auth/token` and `GET /api/auth/jwks`. Refresh a token through an active session only. Reject privileged signup fields on both entry paths.
+
+| Method and path | Access | Input → result |
+| --- | --- | --- |
+| `GET /me` | C, M, A | Identity, current role, active status, safe profile, business when assigned and applicable versions. No credential fields. |
+| `PATCH /me` | C, M own | Name, avatarId, phone, address → validated profile. Identity changes use the Better Auth service. No role or email override. |
+| `PATCH /me/business` | M own | Name, description, phone, address, imageId → updated business. |
+| `POST /media` | C, M, A | File and purpose → 201 media ID, safe delivery URL and dimensions. C avatar only. M avatar, business, package or item. A moderation or category. Check ownership again on attachment. |
+| `GET /notifications` | Authenticated owner | Page and unread filter → own status events in newest-first order. |
+| `PATCH /notifications/:id/read` | Authenticated owner | Empty body → idempotent read timestamp. |
+
+## Catalogue
+
+| Method and path | Access | Input → result |
+| --- | --- | --- |
+| `GET /categories` | Public | Active category names, descriptions and icons or images. |
+| `GET /packages` | Public | `q`, `categoryId`, `minPriceMinor`, `maxPriceMinor`, `sort`, `featured`, `page`, `pageSize` → published cards and filtered total. |
+| `GET /packages/:id` | Public | Public offer, revision, full menu, additional info, public business and unit/minimum values. Hidden or unavailable → 404. |
+| `GET /testimonials` | Public | Bounded public review projection, or an empty list. |
+| `GET /management/packages` | M own, A all | Search, category, visibility, archive state and pagination. A may additionally filter by manager. |
+| `GET /management/packages/:id` | M own, A | Full offer including item rows, availability, moderation and revision. |
+| `POST /management/packages` | M | Complete package input → 201 package assigned to the authenticated business. |
+| `PATCH /management/packages/:id` | M own, A corrective | Allowed catalogue fields and expected version → validated next revision. Admin correction includes audit reason. |
+| `DELETE /management/packages/:id` | M own, A | Expected version and confirmed action → 204 archive with bookings preserved. |
+| `PATCH /admin/packages/:id/moderation` | A | Visibility restriction, featured selection and reason → updated moderation. Manager actions cannot reverse a restriction. |
+
+**Search example** — `GET /packages?q=feast&categoryId=cat-example&minPriceMinor=30000&maxPriceMinor=50000&sort=priceAsc&page=2&pageSize=12`. Apply the filters before using `priceAsc` or `priceDesc` and pagination. Reject inverted ranges and unsupported sorts. Cards carry ID, name, summary, cover, category, unitPriceMinor, currency and minGuests. Render a detail link from the ID.
+
+**Package input** — name, description, categoryId, nonempty imageIds, unitPriceMinor, minGuests, menu, additionalInfo and visibility. A menu row has name, short description, foodCategory and optional imageId. Preserve row IDs for edits, allocate new IDs on the server. Revalidate the merged offer. Reject an empty menu. There is no independent menu endpoint.
+
+## Booking and event operations
+
+| Method and path | Access | Input → result |
+| --- | --- | --- |
+| `POST /bookings` | C | Valid event, package and revision plus creation key → 201 original terms and statuses. |
+| `GET /bookings` | C own, M assigned, A all | Page, search, eventDate, bookingStatus and paymentStatus. A can combine managerId and customer name. M can select the requests or events view. |
+| `GET /bookings/:id` | C own, M assigned, A | Snapshot, event, authorized customer details, progress, payment summary, version and available actions. |
+| `POST /bookings/:id/cancel` | C own | Expected version, Pending only → Cancelled. |
+| `POST /bookings/:id/decision` | M assigned | Expected version and decision accept or reject → Confirmed or Rejected from Pending. |
+| `POST /bookings/:id/progress` | M assigned | Expected version and next stage Preparation, In Progress or Completed → updated timeline. Reject a skipped step with 409. |
+| `POST /bookings/:id/reviews` | C own | Completed and Paid, proposed integer rating 1–5, feedback and publication consent → 201 once per booking. |
+
+Example booking request
+
+```json
+{
+  "packageId": "pkg-example",
+  "packageVersion": 7,
+  "eventType": "Wedding",
+  "eventDate": "2027-04-18",
+  "guestCount": 100,
+  "venue": "Example Hall, Dhaka",
+  "contact": "+8801700000000",
+  "specialRequirements": "Label vegetarian dishes."
+}
+```
+
+Example creation response, abbreviated
+
+```json
+{
+  "data": {
+    "id": "booking-example",
+    "version": 1,
+    "bookingStatus": "Pending",
+    "paymentStatus": "Pending",
+    "snapshot": { "currency": "BDT", "unitPriceMinor": 50000, "totalMinor": 5000000 },
+    "guestCount": 100,
+    "canPay": false,
+    "actions": ["cancel"]
+  }
+}
+```
+
+A revision mismatch returns 409 `OFFER_CHANGED` with a safe instruction to review current terms. A disabled offer is unavailable. Recompute action eligibility before every mutation.
+
+## Payment operations
+
+| Method and path | Access | Input → result |
+| --- | --- | --- |
+| `POST /bookings/:id/checkout` | C own | Empty body and idempotency key → 201 attempt reference and allowlisted hosted URL or 202 if still resolving. No amount input. |
+| `GET /payments` | C own, M assigned, A all | Search, booking ID, status, date interval and page → scoped attempts with party names, method, amount, reference, status and timestamps. |
+| `GET /payments/:id` | C own, M assigned, A | One transaction, linked booking, verification state, failure or refund information as applicable. |
+| `GET /bookings?awaitingPayment=true` | C own, M assigned, A | Completed with Pending or Failed, including zero attempts. Detail returns availability of retry. |
+| `POST /payments/sslcommerz/ipn` | Gateway notification | Provider form → durable deduplicated receipt and independent verification. Acknowledge delivery after persistence. Retry transient persistence errors. |
+| `POST /payments/sslcommerz/return/:outcome` | Gateway browser return | Allowlisted success, fail or cancel → 303 to a fixed client result page. The page retrieves the authenticated current result. |
+
+1. Confirm the actor and [BR04](../product/business-rules.md#br04-payment-and-recovery). Return 409 for incomplete service, active attempt under another key, existing settlement or refunded booking. Use the saved full amount and unique merchant ID to open the hosted session. Do not return merchant secrets or accept arbitrary return URLs.
+2. Validate incoming fields and provider integrity checks. Correlate `tran_id` to the stored environment and attempt. Use `val_id` for independent order validation where supplied. Check verified success, exact merchant transaction, gross amount, BDT currency, provider reference and risk. An already validated transaction must still match. Compare the original charge amount, excluding any merchant fee calculation from this comparison.
+3. Apply verified results once. Failed and cancelled returns alone cannot release a reservation. Resolve ambiguous results using the provider's order query and hold uncertain or high-risk results for review. A verified refund updates history while retaining the settlement identity.
+4. Show progress until a terminal result or a bounded wait expires. After the wait, offer a history link. A browser should never retry session creation automatically.
+
+Provider references include [hosted checkout](https://developer.sslcommerz.com/index.html), [IPN](https://sandbox.sslcommerz.com/doc/v4/ipn.html), [validation](https://sandbox.sslcommerz.com/doc/v4/order-validation.html) and [order lookup](https://sandbox.sslcommerz.com/doc/v4/order-query.html). Confirm the selected account's required payer and product fields, callback configuration and limits before implementing the adapter.
+
+## Administration and reporting
+
+| Method and path | Access | Input → result |
+| --- | --- | --- |
+| `GET /admin/users` and `GET /admin/users/:id` | A | Role, name/email search, active state, page → user list or safe detail with associated business links. |
+| `POST /admin/users/:id/promotions` | A | Intent authorizeManager or promoteAdmin, reason, expected version and business information for managers → updated access. Verify actor, customer eligibility and allowed target server-side. |
+| `PATCH /admin/managers/:id/access` | A | Active boolean, version and reason → suspension or activation with session invalidation. |
+| `GET /admin/categories` and `GET /admin/categories/:id` | A | Category records with usage counts and version. |
+| `POST /admin/categories` | A | Name, description and icon or imageId → 201 category. Reject duplicate normalized names. |
+| `PATCH /admin/categories/:id` and `DELETE /admin/categories/:id` | A | Versioned edits or deletion → updated category or 204. Active references on deletion → 409. |
+| `GET /admin/issues` and `POST /admin/bookings/:id/issues` | A | Filter by booking or state, or create a case from a report with type and reason. |
+| `PATCH /admin/issues/:id` | A | Case stage, notes, resolution and version → recorded disposition. No amount or settlement override. |
+| `GET /analytics/overview` | C, M, A scoped | Optional local period → role KPIs, recent records and distribution. M and A include revenue series, popular offers, successful count and outstanding totals. A includes manager breakdown. |
+
+Each analytics response declares its scope, date interval, currency and time zone. Report zero counts for empty states. The server applies the [aggregation definitions](data-model.md#analytics).
+
+## FeastWeave Assistant
+
+`POST /assistant/messages` accepts a bounded message, recent dialogue and optional event type, guest count, budgetMinor and preferences. Allow rate-limited public catalogue questions and authenticated customer use. Return one of answer, clarification or noMatches plus server-rendered text and eligible package cards. Each card uses an actual ID, current name, menu references, price, optional estimate and detail link. Invalid constraints → 422, throttling → 429, unusable model response or dependency outage → 503 with safe fallback. Never pass account documents or internal prompts through the response.
+
+## Extensions
+
+The [extension backlog](../product/requirements.md#s22-extensions) uses the following interfaces when enabled.
+
+| Interface | Contract |
+| --- | --- |
+| `GET /bookings/:id/summary.pdf` | C owner after acceptance. Private download generated from frozen terms and current payment state. |
+| `GET /me/wishlist`, `PUT /me/wishlist/:packageId`, `DELETE /me/wishlist/:packageId` | C owner. List, idempotent save of available offers and idempotent removal. |
+| `GET /bookings?view=calendar&from=…&to=…` | M assigned, bounded local date range, upcoming confirmed events. |
+| Email delivery | Internal event consumer. No public endpoint for sending arbitrary messages. |
+
+About and Contact can link to existing support channels. Show a message delivery confirmation only after a connected service accepts the enquiry. The newsletter section has no subscription endpoint in the initial release.
