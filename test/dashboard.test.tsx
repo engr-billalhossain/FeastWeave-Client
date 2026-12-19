@@ -7,6 +7,7 @@ import DashboardIndex from "@/app/dashboard/page";
 import { DashboardGuard } from "@/components/auth/dashboard-guard";
 import { DashboardSectionPage } from "@/components/dashboard/dashboard-section-page";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { ManagerPackages } from "@/components/dashboard/manager-packages";
 import { DashboardWelcome } from "@/components/auth/dashboard-welcome";
 
 const mocks = vi.hoisted(() => {
@@ -234,6 +235,14 @@ test("dashboard sections resolve only for the role that owns the navigation item
   });
   expect(page.type).toBe(DashboardSectionPage);
   expect(page.props).toMatchObject({ role: "Manager", item: { section: "calendar" } });
+
+  const packages = await DashboardSection({
+    params: Promise.resolve({ role: "manager", section: "packages" }),
+  });
+  expect(packages.type).toBe(ManagerPackages);
+  await expect(
+    DashboardSection({ params: Promise.resolve({ role: "manager", section: "menu" }) }),
+  ).rejects.toThrow("Not found");
 
   await expect(
     DashboardSection({ params: Promise.resolve({ role: "customer", section: "categories" }) }),

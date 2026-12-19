@@ -108,13 +108,13 @@ const navigation: Record<Role, readonly DashboardNavigationItem[]> = {
       emptyDescription: "Recent requests and event updates will be organized here.",
     },
     {
-      section: "menu",
-      label: "Menu & packages",
-      href: `${dashboardPaths.Manager}/menu`,
+      section: "packages",
+      label: "Packages",
+      href: `${dashboardPaths.Manager}/packages`,
       icon: Utensils,
-      description: "Keep your catering packages organized.",
+      description: "Create and maintain your catering packages and included menus.",
       emptyTitle: "Your packages will appear here",
-      emptyDescription: "Published menu and package details will be available in this workspace.",
+      emptyDescription: "Create an offer and its menu together, then manage availability here.",
     },
     {
       section: "calendar",

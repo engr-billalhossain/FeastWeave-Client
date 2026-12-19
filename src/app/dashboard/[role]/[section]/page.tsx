@@ -6,6 +6,7 @@ import {
   CustomerPayments,
   CustomerProfile,
 } from "@/components/dashboard/customer-dashboard";
+import { ManagerPackages } from "@/components/dashboard/manager-packages";
 import { dashboardSection } from "@/lib/dashboard-navigation";
 import { dashboardPaths } from "@/lib/navigation-session";
 
@@ -34,5 +35,6 @@ export default async function DashboardSection({
         return <CustomerProfile />;
     }
   }
+  if (role === "Manager" && section === "packages") return <ManagerPackages />;
   return <DashboardSectionPage role={role} item={item} />;
 }

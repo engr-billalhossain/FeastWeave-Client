@@ -14,7 +14,7 @@ export type DashboardAccount = z.infer<typeof accountSchema>;
 export type DashboardRequest = {
   signal?: AbortSignal;
   method?: "POST" | "PATCH" | "DELETE";
-  body?: object;
+  body?: object | FormData;
   version?: number;
   idempotencyKey?: string;
 };
@@ -37,11 +37,11 @@ export async function dashboardRequest(path: string, options: DashboardRequest =
       method,
       headers: {
         Authorization: "Bearer " + data.token,
-        ...(body && { "Content-Type": "application/json" }),
+        ...(body && !(body instanceof FormData) && { "Content-Type": "application/json" }),
         ...(version !== undefined && { "If-Match": '"' + version + '"' }),
         ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
       },
-      body: JSON.stringify(body),
+      body: body instanceof FormData ? body : JSON.stringify(body),
       cache: "no-store",
       credentials: "omit",
       redirect: "error",
