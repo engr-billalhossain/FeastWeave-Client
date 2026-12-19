@@ -108,7 +108,7 @@ beforeEach(() => {
   api.fail = null;
   keys = 0;
   request.mockReset();
-  request.mockResolvedValue(Response.json({ data: offer }));
+  request.mockImplementation(async () => Response.json({ data: offer }));
   vi.stubGlobal("fetch", request);
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
@@ -164,6 +164,8 @@ test("a submission sends the observed revision and reuses its key after a failur
     guestCount: 101,
     eventType: "Wedding",
     contact: "+8801712345678",
+    venue: "Example Hall, Dhaka",
+    specialRequirements: "",
   });
   expect(screen.getByText("FW-BOOKING1")).toBeTruthy();
   expect(screen.getByText(/BDT\s50,500/)).toBeTruthy();

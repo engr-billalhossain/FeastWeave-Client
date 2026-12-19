@@ -364,7 +364,8 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
         <p className="eyebrow text-gold">Request service</p>
         <h1 className="mt-3 editorial text-4xl wrap-anywhere sm:text-5xl">Plan your event</h1>
         <p className="mt-4 max-w-2xl leading-relaxed text-muted-foreground">
-          Three short steps. We’ll hold the current rate and menu for your request.
+          Three short steps. We’ll check that the current rate and menu are still available when you
+          send your request.
         </p>
       </header>
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
