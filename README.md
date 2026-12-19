@@ -2,7 +2,7 @@
 
 FeastWeave connects event organizers with catering businesses. Customers compare menus and request service at a fixed price per guest. Managers confirm availability and record delivery. Administrators manage access, moderate the catalogue and investigate booking or payment issues.
 
-**Project status** — The App Router starter page checks connectivity to the separate Express API. The booking flow below describes the planned product.
+**Project status** — The public site includes Home, About Us and Contact. The catalogue and account entry pages explain what’s available while their services are being built. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns the MongoDB connection, schema and booking and payment repositories. The booking UI, authentication and gateway integration are planned.
 
 ## Local development
 
@@ -13,23 +13,30 @@ npm ci
 npm run dev
 ```
 
-Open [the client](http://localhost:3000). **API online** confirms that the browser received a valid response from [the health endpoint](http://localhost:5000/api/v1/health). Use **Check now** for another sample. The chart keeps up to 12 successful checks in memory. If the server is stopped, the page still loads and offers a retry.
+Open [FeastWeave](http://localhost:3000) to browse the [public layout](docs/design/public-layout.md). Use the [navigation preview](http://localhost:3000/dev/navigation) to try guest, loading and role-specific menus without a real account. This preview is available only during development.
+
+On the [service health page](http://localhost:3000/health), **API online** confirms that the browser received a valid response from [the health endpoint](http://localhost:5000/api/v1/health). Use **Check now** for another sample. The chart keeps up to 12 successful checks in memory. If the server is stopped, the page still loads and offers a retry.
+
+Explore the [development component library](http://localhost:3000/dev/design-system) to try the [FeastWeave design system](docs/design/design-system.md) and copy React examples. It runs without the API and returns a 404 in production.
 
 To change the API address, set `NEXT_PUBLIC_API_URL` in `.env` at the client repository root. Include `/api/v1` in the URL. Git ignores this local file. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code.
 
-| Command                                   | Purpose                                         |
-| ----------------------------------------- | ----------------------------------------------- |
-| `npm run dev`                             | Start Next.js with Turbopack                    |
-| `npm run build`                           | Create a production build                       |
-| `npm start`                               | Serve the production build                      |
-| `npm test`                                | Run the status panel and form tests in jsdom    |
-| `npm run typecheck`                       | Generate route types and run TypeScript         |
-| `npm run lint`                            | Check TypeScript, Next.js and React Hooks rules |
-| `npm run format` / `npm run format:check` | Apply or check Prettier formatting              |
+For [MongoDB setup and development data](docs/engineering/data-model.md#setup-and-verification), run the database commands in **FeastWeave Server**. Keep `MONGODB_URI` and `MONGODB_DB` in the server environment. The [readiness endpoint](http://localhost:5000/api/v1/ready) checks database connectivity. The health panel can still run with an unconfigured development API.
+
+| Command                                   | Purpose                                          |
+| ----------------------------------------- | ------------------------------------------------ |
+| `npm run dev`                             | Start Next.js with Turbopack                     |
+| `npm run build`                           | Create a production build                        |
+| `npm start`                               | Serve the production build                       |
+| `npm test`                                | Test public navigation, health and UI components |
+| `npm run typecheck`                       | Generate route types and run TypeScript          |
+| `npm run lint`                            | Check TypeScript, Next.js and React Hooks rules  |
+| `npm run format` / `npm run format:check` | Apply or check Prettier formatting               |
 
 ## Client structure
 
 - `src/app/` contains the Next.js App Router layout, page, Tailwind CSS theme, TanStack Query provider, Motion preferences and Sonner notifications.
+- `src/app/(public)/` shares the navbar and footer in `src/components/public/`. Public destinations and support details live in `src/lib/public-site.ts`.
 - `components.json` configures shadcn/ui. Shared components live under `src/components/ui/` and use the `@/lib/utils` class helper. Add components with `npx shadcn@latest add <component>`.
 - `src/components/health-panel.tsx` shows the live health check with Lucide React icons and a Recharts chart. `src/components/refresh-form.tsx` uses React Hook Form and Zod to validate the refresh interval.
 - `src/lib/health.ts` calls the API and validates the JSON response. The page can be built without a running server.

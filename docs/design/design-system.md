@@ -6,6 +6,12 @@ Use generous food photography and editorial type to help visitors choose a menu.
 
 The [screen catalogue](screens.md) covers navigation and interactions for visitors, customers, managers and administrators. Use the same components, state labels and focus behavior throughout the product.
 
+## Try the components
+
+Run `npm run dev` in the client and open the [component library](http://localhost:3000/dev/design-system). Press `/` to search, select a family or use the code button on any card to copy a React example. On phones the filter opens a bottom drawer. Enter a guest count and choose **Book now** to preview the total. Examples use local state and make no booking requests.
+
+[Foundations](http://localhost:3000/dev/design-system#foundations) shows copyable colors, type and spacing. [Motion](http://localhost:3000/dev/design-system#motion) lets you replay animations and check your system preference. The [showcase route](../../src/app/dev/design-system/page.tsx) imports the gallery only in development. Production serves a 404 and omits the navigation link and [sample artwork](showcase-artwork.md).
+
 ## Color and contrast
 
 The following ratios were calculated from the specified solid sRGB values. Use [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA as the proposed accessibility target. Check normal text at 4.5 to 1, large text at 3 to 1 and relevant control boundaries and graphical cues at 3 to 1. Retest actual interactive states, imagery and overlays in the browser.
@@ -13,25 +19,27 @@ The following ratios were calculated from the specified solid sRGB values. Use [
 | Token | Hex | Usage | Contrast guidance |
 | --- | --- | --- | --- |
 | Forest | `#173F35` | Logo, primary action, dashboard rail | White on forest 11.67 to 1 |
-| Terracotta | `#B64F2B` | Editorial accents and campaign action | White on terracotta 5.07, terracotta on cream 4.74 to 1 |
-| Cream | `#FAF7F0` | Public page canvas | Use ink or forest text |
-| Sage | `#E8EFE8` | Quiet section backgrounds, selected surfaces | Use forest or dark secondary text |
-| Ink | `#202A27` | Main text and headings | Ink on cream 13.80 to 1 |
-| Secondary | `#64736D` | Metadata on white or cream | 4.98 on white and 4.66 on cream |
-| Surface | `#FFFFFF` | Cards, form panels and table surfaces | Keep genuine whitespace between sections |
-| Divider | `#E0E5DF` | Decorative separation | 1.28 on white. Use a stronger edge when necessary to identify a field. |
-| Dark secondary, proposed | `#55655E` | Metadata on sage | 5.26 on sage. Standard secondary gives only 4.26. |
-| Control edge, proposed | `#75857E` | Essential field outlines | 3.88 on white and 3.32 on sage |
+| Deep forest | `#10372E` | Primary hover and code samples | Use ivory text |
+| Warm ivory | `#FAF7F0` | Page canvas | Use ink or forest text |
+| Champagne | `#EBD4A4` | Secondary action and accents on forest | Forest on champagne 8.05 to 1 |
+| Champagne ink | `#2D3729` | Secondary action label | 8.57 on champagne |
+| Gold | `#86622D` | Small accents on light surfaces | 5.17 on ivory |
+| Sage | `#E8EFE8` | Quiet panels, selected surfaces | Use forest or muted text |
+| Ink | `#202A27` | Body copy | 13.80 on ivory |
+| Muted foreground | `#55655E` | Metadata, descriptions and placeholders | 6.16 on white and 5.76 on ivory |
+| Surface | `#FFFFFF` | Cards, forms and popovers | Leave space between sections |
+| Divider | `#E3E2D9` | Decorative separation | 1.30 on white. Use a stronger edge for controls. |
+| Control edge | `#75857E` | Essential field outlines | 3.88 on white and 3.63 on ivory |
 
-Terracotta text on sage is 4.33 to 1. Use forest for normal-sized links on sage. Use a two-tone focus ring with a white gap and dark forest outer edge so one edge remains visible on dark and light backgrounds. Maintain underline or another non-color cue on inline links.
+Use a two-tone focus ring with a white gap and dark forest outer edge so one edge remains visible on dark and light backgrounds. Maintain underline or another non-color cue on inline links.
 
 | Status | Foreground and surface | Meaning |
 | --- | --- | --- |
-| Success | `#245B45` on `#E8EFE8` | Active, Completed, Paid |
-| Waiting | `#774713` on `#F7E9D7` | Pending, Preparation, Awaiting Payment |
-| Progress | `#335E91` on `#E6EEF8` | Confirmed, In Progress, verification underway |
+| Success | `#245B45` on `#E3EFE6` | Active, Completed, Paid |
+| Waiting | `#774713` on `#FAEDD3` | Pending, Preparation, Awaiting Payment |
+| Progress | `#315782` on `#E6EEF8` | Confirmed, In Progress, verification underway |
 | Attention | `#A33B32` on `#FCE9E6` | Inactive, Rejected, Cancelled, Failed |
-| Neutral | `#55655E` on `#FFFFFF` | Archived, Refunded, no payment due |
+| Neutral | `#55655E` on 6% ink over a light surface | Archived, Refunded, no payment due |
 
 Use text and an accessible symbol alongside color. Show booking and payment as distinct labels. A Completed badge cannot imply a Paid balance.
 
@@ -56,10 +64,37 @@ Test each breakpoint at the widths in the [responsive accessibility plan](../del
 
 ## Reusable components
 
+The [Tailwind theme](../../src/app/globals.css) defines semantic utilities such as `bg-background`, `text-primary`, `border-input`, `shadow-card`, `editorial` and `eyebrow`. Import the [shadcn/ui components](../../src/components/ui) from individual modules. Use `className` for layout and variants for meaning.
+
+```tsx
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+
+export function GuestForm() {
+  return (
+    <form className="grid gap-4">
+      <Field label="Guests" description="Minimum 50 people">
+        <Input name="guests" type="number" min={50} required />
+      </Field>
+      <Button type="submit">Review estimate</Button>
+    </form>
+  );
+}
+```
+
+- `Button` defaults to `type="button"`. Set `loading` during submission to disable repeat presses. Use `asChild` around a link for navigation.
+- Give `Field` one control. It connects the label, hint and error to `Input`, `Textarea`, `Select` or `NumberStepper`. The stepper keeps the raw value as a string so the user can clear it while editing.
+- Compose `Card` with its header, title, description, content and footer. Give `Table` a descriptive `label` for the keyboard-scrollable region. Use scoped row headers for identifiers and `Badge` for short status labels.
+- Wrap a trigger with `DialogTrigger asChild` or `DrawerTrigger asChild`. Provide a title and description inside the content. Radix handles focus, dismissal and restoration. Drawers open from the right by default or from the bottom with `side="bottom"`.
+- Group decorative `Skeleton` elements under one loading announcement. Give `EmptyState` a Lucide icon, a title, an explanation and an optional recovery action.
+
+## Product usage
+
 | Family | Contract |
 | --- | --- |
 | Public navigation and footer | Stable wordmark, active route, guest and signed-in controls, keyboard menu and current X logo. Use real contact destinations. Keep newsletter enrolment inactive until delivery is available. |
-| Buttons and links | Forest primary, outlined secondary, terracotta campaign and danger action. Maintain one clear primary action per task. Pair hover with focus and active feedback. Use Lucide for interface icons and accessible names for icon-only actions. |
+| Buttons and links | Use forest for the primary action, champagne for secondary emphasis, outlines for alternatives and red for destructive actions. Maintain one clear primary action per task. Pair hover with focus and active feedback. Use Lucide for interface icons and accessible names for icon-only actions. |
 | Package and menu cards | Equal width and height within the grid, consistent image slots, meaningful titles, readable descriptions, aligned bottom prices and actions. Show rate and minimum together. Allow text growth without hiding essential data. |
 | Form fields and menu editor | Visible labels, required indicators, hints and associated errors. Maintain typed values. Focus the first error and announce changes when menu rows are added or removed. |
 | Booking timeline and price summary | Distinguish current, past and future with text. Show terminal cancellation or rejection explicitly. Label a preview “Estimated total” and a stored amount “Booking total”. |
@@ -78,4 +113,8 @@ Test each breakpoint at the widths in the [responsive accessibility plan](../del
 | Assistant | Announce generation once | Clarify constraints, explain no match or link to packages during outage | Show actual menu links with price and minimum. |
 | Dashboard | Table and KPI skeletons | Show Explore, Create or Reset filters where permitted | Refresh the affected row and announce the new status. |
 
-Use Motion for React for a short section reveal, menu opening, small card lift and timeline step feedback. Aim for 150–250 ms with ease-out. Avoid repeated decorative motion, autoplay and animation that delays access. Respect reduced motion by removing transforms, smooth scrolling, shimmer and chart animation. Keep content available without animation. Test focus visibility, logical order, screen-reader announcements and keyboard escape on every overlay.
+The [Motion for React wrappers](../../src/components/ui/motion.tsx) keep server-rendered content visible. `Reveal` enters once over 200 ms. `Stagger` sequences its `StaggerItem` children 45 ms apart by default. `HoverLift` moves a card up 3 px and `Pressable` scales a native button to 97% over 150 ms. Dialogs fade and scale, and drawers slide over 200 ms using Radix state attributes and Tailwind animation utilities.
+
+The app uses `MotionConfig reducedMotion="user"`. The wrappers listen for live changes with `usePrefersReducedMotion`. The CSS reduced-motion rule disables transitions and keyframe movement, including overlay transitions and skeleton pulses. Keep every control and message available with animation off.
+
+Run `npm test` for [interaction checks](../../test/design-system.test.tsx). In a browser, tab through the controls, check the focus ring on light and dark backgrounds, open a dialog and press Escape to return focus. Switch on reduced motion while the Motion page is open. The examples should stay still and Replay should be disabled.

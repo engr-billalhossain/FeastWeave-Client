@@ -4,12 +4,37 @@ The catalogue describes what customers can book today. Each booking preserves th
 
 Use the [business rules](../product/business-rules.md) for permitted state changes and the [API contracts](api-contracts.md) for request and response formats.
 
+The [Express server](https://github.com/engr-billalhossain/FeastWeave-Server/tree/main/src/db) owns the official MongoDB Node.js driver, a shared connection pool and all domain writes. Next.js calls Express. This storage layer provides repositories for bookings, reviews and payment attempts. Auth endpoints, provider verification, background workers and the corresponding application routes are still planned.
+
+## Setup and verification
+
+Run the following commands in **FeastWeave Server** after installing dependencies. Set the two private variables in the server's ignored `.env` file. This example assumes a running MongoDB replica set named `rs0`.
+
+```dotenv
+MONGODB_URI=mongodb://127.0.0.1:27017/?replicaSet=rs0
+MONGODB_DB=feastweave_dev
+```
+
+```sh
+npm run db:setup
+npm run db:seed
+npm run dev
+```
+
+- `db:setup` creates missing domain collections, applies strict validators to existing ones and builds their indexes. The API checks these definitions before listening. Its runtime account needs collection and index metadata access. Keep schema modification and validation bypass permissions out of the runtime account.
+- `db:seed` includes setup. It accepts only development or test mode and names ending in `_dev`, `_development` or `_test`. It uses stable IDs and `$setOnInsert` in a transaction, so reruns keep local edits and historical terms. The [T25 dataset](../delivery/test-plan.md#reference-dataset-for-t25) has seven bookings and four attempts. Expect BDT 58,000 gross, BDT 8,000 refunded and BDT 22,000 outstanding. Profiles use fictional IDs such as `dev:M1`. Media URLs are placeholders. No sign-in accounts or external charges are created.
+- `npm test` runs the server's offline checks. `npm run test:db` uses a temporary replica set independent of the configured database. It covers repeated setup and seed, adapter isolation, invalid writes, snapshot preservation, concurrent state changes, transaction rollback and payment races. The first run downloads a MongoDB binary unless `MONGOMS_SYSTEM_BINARY` names a local executable.
+- Production requires both variables. In development, omitting both leaves [HTTP liveness](api-contracts.md#service-health) available and database readiness at HTTP 503. A configured deployment needs a replica set or a sharded cluster. Keep these collections unsharded so the specified unique keys are available.
+
+**Deployment and rollback.** Back up the database and record existing validators and indexes. Check for malformed historical records and duplicate keys before applying changes. `collMod` applies validators to later writes. Setup does not rewrite old data or remove conflicting indexes. Test changes on a restored copy, run setup with a migration account, then start the matching API build and verify `GET /api/v1/ready`. On failure, pause writes, restore compatible validator and index definitions with the prior server version and reconcile any new settlements before reopening checkout. Preserve the ledger and unresolved attempts.
+
 ## Relationships
 
 ```mermaid
 erDiagram
-    AUTH_USER ||--|| PROFILE : identifies
+    AUTH_USER ||--o| PROFILE : identifies
     PROFILE ||--o| BUSINESS : manages
+    PROFILE ||--o{ MEDIA : owns
     BUSINESS ||--o{ PACKAGE : publishes
     CATEGORY ||--o{ PACKAGE : groups
     PACKAGE ||--|{ MENU_ITEM : embeds
@@ -17,35 +42,37 @@ erDiagram
     BUSINESS ||--o{ BOOKING : serves
     PACKAGE ||--o{ BOOKING : supplies
     BOOKING ||--|| SNAPSHOT : embeds
-    BOOKING ||--o{ PAYMENT_ATTEMPT : tracks
+    BOOKING ||--o{ TRANSACTION : tracks
     BOOKING ||--o| REVIEW : receives
-    BOOKING ||--o{ ISSUE : concerns
+    BOOKING ||--o{ NOTIFICATION : generates
     PROFILE ||--o{ NOTIFICATION : receives
+    PROFILE o|--o{ AUDIT_LOG : acts
 ```
 
-`MENU_ITEM` and `SNAPSHOT` are embedded values. Identity stores are managed by Better Auth. Other names below are proposed physical collections. One manager per business and one business per manager are initial assumptions. The business ID is stable across name changes.
+`MENU_ITEM` and `SNAPSHOT` live in their parent documents. A transaction represents one checkout attempt. Audit logs refer to a resource by type and ID. A null actor identifies a service. Authorization and historical queries use stable IDs, so changing a name or archiving an offer keeps its original bookings accessible.
 
 ## Data conventions
 
-- Use MongoDB ObjectIds for domain references and canonical string representations at HTTP boundaries. Keep Better Auth user IDs in the adapter's canonical format and map them once. Never join on a mutable business name or email.
-- Use UTC instants for creation, updates, audit history and settlement. Store event dates as validated local `YYYY-MM-DD` plus an explicit business time zone, initially `Asia/Dhaka`. Keep a monotonic integer `version` on mutable domain records. Expose the package version as `packageVersion` on the booking request and snapshot.
-- Persist BDT as integer minor units in 64-bit fields. Bound values to safe API integers and the supported merchant range. Convert provider decimal strings exactly at the boundary. Never accept an imprecise floating-point total.
-- Validate writes with server schemas and MongoDB validators for required fields, types, ranges and enums. Enforce references in services. Use explicit projection lists for each audience. Index examples below are ordered from left to right. A minus sign indicates descending order.
+- Domain IDs and references use BSON ObjectId. Convert them to hexadecimal strings in HTTP responses. The one identity boundary is `profiles.userId`, which stores the opaque string returned as Better Auth's `user.id`. Each domain role refers to a profile ID.
+- Persist instants as UTC BSON dates. The event date is a validated local `YYYY-MM-DD` with `Asia/Dhaka`. New requests use the proposed future-day rule. Starting service requires the event date to have arrived.
+- Money uses BSON 64-bit integers in BDT minor units. Domain collection handles enable `useBigInt64`, and the server multiplies with JavaScript `bigint`. Rates and totals must be positive and at most `Number.MAX_SAFE_INTEGER`. Serialize them as integer minor units at the API boundary. Merchant-specific limits still need confirmation before live checkout.
+- `models.ts` defines document types. `validators.ts` combines strict BSON schemas with [cross-field checks](https://www.mongodb.com/docs/manual/core/schema-validation/specify-query-expression-rules/). `schema.ts` defines the exact index keys and ordering. MongoDB checks one document at a time. Repositories resolve references, check ownership and group related writes in a transaction.
 
 ## Identity and catalogue
 
-| Collection | Essential fields and rules | Primary indexes |
+The [Better Auth MongoDB adapter](https://better-auth.com/docs/adapters/mongo) owns its models, field types and indexes. When wiring auth, pass `mongodbAdapter(db, { client: db.client })` the same connected database with default BSON options. Setup and seed target only named domain collections. They never define or populate `user`, `session`, `account`, `verification`, `jwks` or plugin collections. Verify adapter indexes when enabling authentication.
+
+| Collection | Role and integrity rules | Indexes and access paths |
 | --- | --- | --- |
-| Better Auth stores | User, linked accounts, session, verification and JWT key material. Credential ownership and email verification stay with the adapter. | Verify unique email, session and provider identity constraints during deployment against the pinned adapter version. |
-| `profiles` | userId, role (Customer, Manager, Admin), active, phone, address, avatarId, authorizationVersion, version, timestamps. Identity name and verified email come from auth. | Unique userId. Role + active. Maintain normalized name and email lookup projections for authorized search. |
-| `businesses` | managerId, name, description, phone, address, imageId, authorization state, authorizedBy, timestamps, version | Unique managerId. State + name. |
-| `categories` | name, normalizedName, description, imageId or icon, active, version | Unique normalizedName. |
-| `media` | ownerId, purpose, Cloudinary public ID, versioned delivery URL, format, dimensions, bytes, creation time | Unique provider public ID and version. Owner + purpose. |
-| `packages` | businessId, managerId, categoryId, name, normalizedName, description, imageIds, unitPriceMinor, currency, minGuests, menu array, additionalInfo, featured, visibility, moderation, archivedAt, version | Business + archive state + updated time. Public eligibility + category + price + ID. Additional price + ID order for cross-category browsing. |
+| `profiles` | Stores role, active state, authorization version and record version separately from credentials | Unique userId. Role + active |
+| `businesses` | One manager per business. Name, contact, image, authorization and authorizing admin | Unique managerId. Authorized + name |
+| `categories` | Reusable name, description, icon and active flag. Derive normalizedName with NFKC normalization, trimmed and collapsed whitespace and lowercase | Unique normalizedName. Active + name |
+| `media` | Owner-bound versioned image reference | Unique publicId + version. Owner + creation time |
+| `packages` | Business, manager, category, price, minimum, cover images, menu and independent visibility, moderation, featured and archive fields | Business + archive + update time. Category + archive. Partial indexes on public offers for price with or without category, normalized name and featured listings |
 
-A menu row contains an item ID local to the package, name, short description, food category and optional imageId. Require at least one row and a package image. Use a bounded array so one package and its frozen snapshot fit safely within a document. Separate manager visibility from Admin moderation. Check current manager, business and category eligibility before returning a public result. Moderator edits never transfer ownership.
+Each package contains 1–12 distinct image IDs and 1–100 menu rows. A row has an item ID unique within that menu, name, description, food category and nullable image ID. Bounded embedding makes a menu and its revision available in one read. Images remain references to versioned media.
 
-For name search, support escaped, normalized matching and cap query length. Test a dedicated search index if substring scans become expensive. Inspect query plans with and without category filters. A sort includes a stable ID tie-breaker. Count after visibility and filter predicates, before page slicing.
+The public index filter is `visibility: "Public"`, `moderation: "Allowed"` and `archivedAt: null`. Queries must include this filter and also check the current manager, business and category. Price indexes end in `_id` to break ties in both directions. Normalized name indexes support prefix queries. Measure substring searches separately. Archive referenced packages and reassign or archive current offers before removing a category.
 
 ## Booking aggregate
 
@@ -56,39 +83,43 @@ For name search, support escaped, normalized matching and cap query length. Test
 | Snapshot | packageVersion, name, description, category name, business name, package images, menu rows with image references, minimum, additionalInfo, unitPriceMinor, currency, totalMinor | Immutable copy at request |
 | Service | bookingStatus, transition history with actor, from, to and timestamp, completedAt | Only [BR03 transitions](../product/business-rules.md#br03-booking-state-machine) |
 | Collection | paymentStatus, activeAttemptId, settledAttemptId, paidAt, refundedAt, reconciliation flag | Payment service only. Never clear settledAttemptId after success. |
-| Concurrency | creationKey, normalized request digest, version, updatedAt | Creation identity stays fixed. Every state change checks and increments version. |
+| Concurrency | creationKey, normalized request digest, version, updatedAt | Creation identity stays fixed. Each change increments version. Decisions also require an exact version match. |
 
-Use a unique reference and a unique customerId + creationKey pair. Add customerId + descending createdAt, managerId + bookingStatus + eventDate, managerId + descending createdAt, bookingStatus + paymentStatus + managerId, packageId and an indexed normalized customer name for Admin lookup. Measure combined Admin filters before adding more indexes.
+A unique reference and a unique customerId + creationKey pair protect creation. Query indexes cover customerId + descending createdAt, managerId + bookingStatus + eventDate, managerId + descending createdAt, bookingStatus + paymentStatus + managerId, packageId and normalized customer name for Admin lookup. Measure combined Admin filters before adding more indexes.
 
-**Example invariant.** For rate 50,000 minor units and 100 guests the snapshot total is 5,000,000. Editing the catalogue package to 60,000 changes only subsequent bookings. A renamed business or archived offer never changes either the original terms or the manager query.
+**Example.** For rate 50,000 minor units and 100 guests the snapshot total is 5,000,000. Editing the catalogue package to 60,000 changes only subsequent bookings. A renamed business or archived offer never changes either the original terms or the manager query.
+
+The API supplies the authenticated customer identity separately. `createBooking` parses a strict request, hashes the normalized fields and replays an existing customer/key only for the same digest. It matches the published package at the requested version and updates `lastBookingId` inside the transaction. This causes concurrent offer edits to conflict without incrementing the advertised revision. It checks the manager, business and category before copying the terms. The booking, acknowledgement and audit entry commit together.
+
+Snapshot immutability is enforced by the repository. No update accepts replacement terms. Service changes match the owner, prior state and expected version, then append history and record activity. Payment changes target only the payment summary and version metadata. The database also validates the minimum, menu and total on every write. A privileged raw update can replace a valid snapshot with another valid one. Restrict direct database writes and use the repository for all booking changes.
 
 ## Payment ledger and support records
 
-| Collection | Fields | Constraints and access |
+| Collection | Stored facts | Integrity and query indexes |
 | --- | --- | --- |
-| `paymentAttempts` | bookingId, customerId, managerId, businessId, merchantTransactionId, provider, environment, idempotencyKey, digest, amountMinor, currency, status, phase, open, everSettled, providerReference, method, risk flag, reason, initiatedAt, verifiedAt, refundedAt, nextCheckAt | Unique merchantTransactionId. Unique bookingId + idempotencyKey. Partial unique provider + environment + providerReference when present. Index managerId + verifiedAt and phase + nextCheckAt. |
-| `gatewayEvents` | provider, merchantTransactionId, event identity digest, receivedAt, verification outcome, processedAt, retry schedule | Unique provider + event digest. Store allowlisted evidence only. Pending events can resume after a worker crash. |
-| `reviews` | bookingId, customerId, packageId, rating, feedback, publishConsent, publicationState, createdAt | Unique bookingId. Public eligibility + descending createdAt. |
-| `issues` | bookingId, openedBy, type, reason, description, state, assignedAdminId, resolution, history, version | Booking + createdAt, state + updatedAt. Admin case access only. |
-| `notifications` | recipientId, eventKey, type, bookingId, safe summary, createdAt, readAt | Unique recipientId + eventKey. Recipient + descending creation time. |
-| `outbox` | eventKey, recipientId, channel, state, leaseUntil, attempts, nextRunAt | Unique eventKey + recipientId + channel. State + nextRunAt. |
-| `auditEvents` | actorId or service identity, action, resource ID, reason, outcome, request ID, time | Append only. Resource + time and actor + time. Avoid raw payloads. |
-| `wishlist`, optional | customerId, packageId, createdAt | Unique customerId + packageId. Calendar and PDF read existing bookings. |
+| `transactions` | Booking, customer, manager and business IDs, provider, environment, merchant ID, idempotency key, amount, currency, phase, status, open and everSettled flags, provider reference, method, reason and timestamps | Unique merchantTransactionId. Unique bookingId + idempotencyKey. Unique provider + environment + providerReference for string references. Two partial unique keys described below. Customer or manager + creation time, settled manager + verification time, open phase + nextCheckAt |
+| `reviews` | Booking, customer, package, integer rating 1–5, feedback and publication consent | Unique bookingId. Publication + descending creation time globally and by package. The owning customer can add one review after completed, paid service. New reviews are private. Publication requires consent |
+| `notifications` | Recipient, event key, booking, type, summary, creation and read time | Unique recipientId + eventKey. Recipient + descending creation time with and without readAt. A null readAt marks unread |
+| `auditLogs` | Actor or service, action, resource type and ID, outcome, reason, request ID and time | Resource + descending time, actor + descending time, request ID. Use insert-only data privileges for the API on this collection |
 
-The public payment status is Pending, Paid, Failed or Refunded. Internal phases can distinguish reserved, redirected, verifying, held and closed. Enforce **two partial unique indexes** on bookingId in `paymentAttempts`, one filtered to `open = true` and one to `everSettled = true`. Store both flags explicitly. A settled attempt keeps `everSettled` through refund. Treat any conflicting verified success as an incident. Never overwrite the first settlement.
+The application keeps attempts separate so retries cannot replace a failure or inflate revenue. MongoDB [partial unique indexes](https://www.mongodb.com/docs/manual/core/index-partial/) enforce two limits independently across all server instances.
+
+| Unique key on `transactions.bookingId` | Filter | Why it persists |
+| --- | --- | --- |
+| `one_open_attempt` | `open: true` | Reserved and held attempts block competing checkouts until independent verification closes them |
+| `one_lifetime_settlement` | `everSettled: true` | The first settlement owns this key permanently, including after a full refund |
+
+Future modules may add a `gatewayEvents` inbox keyed by provider and evidence digest, an `outbox` keyed by event, recipient and channel, booking-linked `issues` and an optional `wishlist`. The current schema creates none of these. Reconciliation and delivery workers remain separate work.
 
 ## Atomic writes and recovery
 
-Use a replica set or sharded cluster for [multi-document transactions](https://www.mongodb.com/docs/manual/core/transactions/). Confirm unique indexes are active before opening writes. External calls must remain outside retryable transactions.
+`atomic` uses the [driver's transaction API](https://www.mongodb.com/docs/drivers/node/current/crud/transactions/) with snapshot reads and majority writes. Each operation uses the same session throughout. Keep provider calls outside the callback because the driver can retry it.
 
-| Operation | Atomic boundary | Failure or race |
-| --- | --- | --- |
-| Booking | Read eligible terms, conditionally touch the package at its expected version, insert a booking with immutable terms, an acknowledgement event and an audit record. | A concurrent edit forces a fresh check. A repeated creation key with equal digest returns the original booking. Changed input gives a conflict. |
-| Decision or service update | Match ID, current owner, expected state and version. Append history, update state, enqueue notice. | Zero matches returns a scoped denial or state conflict. Never apply both cancellation and confirmation. |
-| Checkout | Match Completed, outstanding, owner, no settlement and no active attempt. Reserve attempt and active pointer together. | Only one reservation may call the gateway. On a crash query the merchant ID before releasing any hold. |
-| Settlement | After independent validation, match the active attempt and original total. Set Paid, close the attempt, keep the permanent settlement reference, write the notification and audit event. | Duplicate identical evidence returns the existing result. A mismatch or unknown result stays held. No double count. |
-| Failure or refund | Close a conclusively failed attempt and clear its active pointer, or record a verified reversal against the original settlement. | Failed attempts can be retried after release. Refunds preserve the success identity and cannot reopen checkout. |
-| Access change | Check actor and target, write role or active state, invalidate old authorization and record the reason. | Deny stale credentials immediately. Coordinate session revocation with Better Auth and retry any failed cleanup. |
+1. **Reserve.** `reservePayment` checks the active customer and scopes the request to their booking. Checkout has no client amount or other mutable input. A repeated booking/key returns the saved attempt for the same customer and environment. A new attempt requires Completed service, Pending or Failed payment, no active attempt, no prior settlement and no investigation flag. Updating the booking pointer and inserting the attempt for the stored total are atomic.
+2. **Initialize once.** Only the caller receiving `created: true` may initialize hosted checkout after commit. If it crashes, query the provider by the stored merchant transaction ID. `nextCheckAt` schedules a check. It never expires the reservation.
+3. **Verify.** A trusted gateway integration must independently verify provider evidence before calling `applyPaymentResult`. Browser returns cannot settle or fail a payment. The repository matches environment, merchant ID, amount, currency, risk and the original booking. An uncertain or mismatched active result leaves the attempt open in `held`. Conflicting final evidence or a reused provider reference flags the booking for investigation.
+4. **Close.** A verified failure clears the active pointer and retains the reason. A fresh key may retry. A verified success closes the attempt, records `paidAt` and `settledAttemptId` and writes one receipt notice and audit entry in the same transaction. A replay of identical evidence returns the existing result.
+5. **Refund.** Only a matching full reversal against the original paid attempt records `refundedAt`. The booking stays Completed. The original reference, verification time and `everSettled` remain intact. A delayed success cannot reopen a refunded payment.
 
 ## Analytics
 

@@ -1,6 +1,6 @@
 # Test and release plan
 
-**Status** — Planned. No application tests have run. Use the [coverage map](test-coverage.md) to choose cases for a feature. Keep test results with the version and environment that produced them.
+**Status** — The client and API have automated health tests. The API also has [MongoDB integration tests](../engineering/data-model.md#setup-and-verification) for the storage rules. The end-to-end scenarios below remain release targets. Use the [coverage map](test-coverage.md) to choose cases for a feature. Keep test results with the version and environment that produced them.
 
 ## Strategy
 
@@ -15,6 +15,8 @@
 Use fast deterministic provider substitutes for failure injection and real sandbox checks for integration sign-off. Use isolated test accounts, synthetic addresses, non-sensitive images and a controlled clock. Never run concurrency or malformed-input tests against production. Do not make real charges as a routine test.
 
 ## Reference dataset for T25
+
+In FeastWeave Server, `npm run db:seed` creates these records for 2026 in a development database. Look up a booking by `creationKey` such as `demo-B1`. The isolated `npm run test:db` suite checks these totals after seeding twice. Fixture profiles use synthetic IDs and cannot sign in.
 
 Use two active customers, two active managers, an Admin and three non-archived packages. Record January and February in Asia/Dhaka. Values are in BDT. Each row is a distinct booking.
 

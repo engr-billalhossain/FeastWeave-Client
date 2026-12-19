@@ -3,13 +3,15 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 import "@fontsource-variable/playfair-display";
+import "@fontsource-variable/playfair-display/wght-italic.css";
 import "./globals.css";
 
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "Service health | FeastWeave",
-  description: "Check the connection between FeastWeave and its API.",
+  title: "FeastWeave | Event Catering",
+  description:
+    "Find local caterers, compare menus and plan your next event with clear pricing per guest.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
