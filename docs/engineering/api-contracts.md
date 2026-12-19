@@ -124,11 +124,13 @@ Admins currently have read access. Planned admin operations include corrective e
 | Method and path | Access | Input → result |
 | --- | --- | --- |
 | `POST /bookings` | C | Valid event, package and revision plus creation key → 201 original terms and statuses. |
-| `GET /bookings` | C own, M assigned, A all | Page, search, eventDate, bookingStatus and paymentStatus. Customer search matches their own package name, event type or booking reference. A can combine managerId and customer name. M can select the requests or events view. |
-| `GET /bookings/:id` | C own, M assigned, A | Snapshot, event, authorized customer details, progress, payment summary, version and available actions. |
+| `GET /bookings` | C own, M assigned, A all | Page, search, eventDate, bookingStatus and paymentStatus. Customer search matches their own package name, event type or booking reference. A can combine managerId and customer name. M can select `view=requests` or `view=events`; scope the database query to the authenticated manager before applying filters, counts or pagination. |
+| `GET /bookings/:id` | C own, M assigned, A | Snapshot, event, authorized customer details, progress, payment summary, version and available actions. A manager receives only bookings assigned to their authenticated manager identity. |
 | `POST /bookings/:id/cancel` | C own | Expected version, Pending only → Cancelled. |
-| `POST /bookings/:id/decision` | M assigned | Expected version and decision accept or reject → Confirmed or Rejected from Pending. |
-| `POST /bookings/:id/progress` | M assigned | Expected version and next stage Preparation, In Progress or Completed → updated timeline. Reject a skipped step with 409. |
+| `POST /bookings/:id/decision` | M assigned | `If-Match` current version and `{ "decision": "accept" | "reject" }` → Confirmed or Rejected from Pending. |
+| `POST /bookings/:id/progress` | M assigned | `If-Match` current version and `{ "nextStatus": "Preparation" | "In Progress" | "Completed" }` → updated timeline. |
+
+Decision and progress writes must be atomic compare-and-set operations matching the booking ID, authenticated manager ownership, current status and exact version in the same write. Accept/reject are valid only from Pending; progress permits only Confirmed → Preparation → In Progress → Completed. Return 404 for another manager’s booking, 409 for an invalid current-state transition and 412 for a stale version; concurrent requests must not both commit. Successful progress updates may set `canPay` when the event becomes Completed, but must not write or promote `paymentStatus`—settlement is exclusively verified by the payment service.
 | `POST /bookings/:id/reviews` | C own | Completed and Paid, proposed integer rating 1–5, feedback and publication consent → 201 once per booking. |
 
 Example booking request

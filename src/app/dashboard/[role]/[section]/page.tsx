@@ -7,6 +7,10 @@ import {
   CustomerProfile,
 } from "@/components/dashboard/customer-dashboard";
 import { ManagerPackages } from "@/components/dashboard/manager-packages";
+import {
+  ManagerBookingRequests,
+  ManagerConfirmedEvents,
+} from "@/components/dashboard/manager-bookings";
 import { dashboardSection } from "@/lib/dashboard-navigation";
 import { dashboardPaths } from "@/lib/navigation-session";
 
@@ -35,6 +39,8 @@ export default async function DashboardSection({
         return <CustomerProfile />;
     }
   }
+  if (role === "Manager" && section === "bookings") return <ManagerBookingRequests />;
+  if (role === "Manager" && section === "calendar") return <ManagerConfirmedEvents />;
   if (role === "Manager" && section === "packages") return <ManagerPackages />;
   return <DashboardSectionPage role={role} item={item} />;
 }

@@ -5,9 +5,12 @@ import RoleLayout from "@/app/dashboard/[role]/layout";
 import DashboardSection from "@/app/dashboard/[role]/[section]/page";
 import DashboardIndex from "@/app/dashboard/page";
 import { DashboardGuard } from "@/components/auth/dashboard-guard";
-import { DashboardSectionPage } from "@/components/dashboard/dashboard-section-page";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { ManagerPackages } from "@/components/dashboard/manager-packages";
+import {
+  ManagerBookingRequests,
+  ManagerConfirmedEvents,
+} from "@/components/dashboard/manager-bookings";
 import { DashboardWelcome } from "@/components/auth/dashboard-welcome";
 
 const mocks = vi.hoisted(() => {
@@ -233,8 +236,11 @@ test("dashboard sections resolve only for the role that owns the navigation item
   const page = await DashboardSection({
     params: Promise.resolve({ role: "manager", section: "calendar" }),
   });
-  expect(page.type).toBe(DashboardSectionPage);
-  expect(page.props).toMatchObject({ role: "Manager", item: { section: "calendar" } });
+  expect(page.type).toBe(ManagerConfirmedEvents);
+  const requests = await DashboardSection({
+    params: Promise.resolve({ role: "manager", section: "bookings" }),
+  });
+  expect(requests.type).toBe(ManagerBookingRequests);
 
   const packages = await DashboardSection({
     params: Promise.resolve({ role: "manager", section: "packages" }),
