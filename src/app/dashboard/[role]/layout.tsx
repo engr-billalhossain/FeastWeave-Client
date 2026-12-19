@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { DashboardGuard, DashboardProblem } from "@/components/auth/dashboard-guard";
+import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { authPath } from "@/lib/auth";
 import { dashboardPaths } from "@/lib/navigation-session";
 import { serverViewer } from "@/lib/server-viewer";
@@ -24,7 +25,7 @@ export default async function RoleLayout({
 
   return (
     <DashboardGuard role={viewer.role} userId={viewer.userId}>
-      {children}
+      <DashboardShell>{children}</DashboardShell>
     </DashboardGuard>
   );
 }

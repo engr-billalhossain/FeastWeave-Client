@@ -14,7 +14,7 @@ export {
 } from "@/components/ui/dialog";
 
 type DrawerContentProps = Omit<ComponentProps<typeof DialogContent>, "side"> & {
-  side?: "right" | "bottom";
+  side?: "left" | "right" | "bottom";
 };
 export function DrawerContent({ side = "right", ...props }: DrawerContentProps) {
   return <DialogContent side={side} {...props} />;

@@ -1,5 +1,5 @@
-import { DashboardSkeleton } from "@/components/public/page-skeletons";
+import { DashboardLoading as DashboardLoadingView } from "@/components/dashboard/dashboard-ui";
 
 export default function DashboardLoading() {
-  return <DashboardSkeleton />;
+  return <DashboardLoadingView />;
 }

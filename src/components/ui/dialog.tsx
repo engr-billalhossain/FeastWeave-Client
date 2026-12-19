@@ -15,6 +15,7 @@ const panels = {
     "top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-2xl data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95",
   right:
     "inset-y-0 right-0 w-full max-w-md data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right",
+  left: "inset-y-0 left-0 w-full max-w-md data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left",
   bottom:
     "inset-x-0 bottom-0 max-h-[90dvh] rounded-t-2xl data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom",
 };

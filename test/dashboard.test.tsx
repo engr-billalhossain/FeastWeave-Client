@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import RoleLayout from "@/app/dashboard/[role]/layout";
+import DashboardSection from "@/app/dashboard/[role]/[section]/page";
 import DashboardIndex from "@/app/dashboard/page";
 import { DashboardGuard } from "@/components/auth/dashboard-guard";
+import { DashboardSectionPage } from "@/components/dashboard/dashboard-section-page";
+import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { DashboardWelcome } from "@/components/auth/dashboard-welcome";
 
 const mocks = vi.hoisted(() => {
@@ -223,4 +226,47 @@ test("server layouts validate role paths and wait for a definitive session befor
   render(await layout("customer"));
   expect(screen.getByRole("alert")).toBeTruthy();
   expect(screen.queryByText("Private")).toBeNull();
+});
+
+test("dashboard sections resolve only for the role that owns the navigation item", async () => {
+  const page = await DashboardSection({
+    params: Promise.resolve({ role: "manager", section: "calendar" }),
+  });
+  expect(page.type).toBe(DashboardSectionPage);
+  expect(page.props).toMatchObject({ role: "Manager", item: { section: "calendar" } });
+
+  await expect(
+    DashboardSection({ params: Promise.resolve({ role: "customer", section: "categories" }) }),
+  ).rejects.toThrow("Not found");
+  await expect(
+    DashboardSection({ params: Promise.resolve({ role: "admin", section: "unknown" }) }),
+  ).rejects.toThrow("Not found");
+});
+
+test("the verified customer shell exposes role navigation, notifications, and a mobile drawer", async () => {
+  mocks.http
+    .mockResolvedValueOnce(Response.json({ token: "issued" }))
+    .mockResolvedValueOnce(Response.json({ data: account }));
+  const client = new QueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <DashboardGuard userId={user.id} role="Customer">
+        <DashboardShell>
+          <DashboardWelcome />
+        </DashboardShell>
+      </DashboardGuard>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("Welcome, Mira")).toBeTruthy();
+  const sidebar = screen.getByRole("complementary", { name: "Customer workspace navigation" });
+  expect(within(sidebar).getByRole("link", { name: "My bookings" })).toBeTruthy();
+  expect(within(sidebar).queryByRole("link", { name: "Categories" })).toBeNull();
+
+  const notifications = screen.getByRole("button", { name: "Notifications" });
+  notifications.focus();
+  fireEvent.keyDown(notifications, { key: "ArrowDown" });
+  expect(await screen.findByText("Updates will appear here")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open dashboard navigation" }));
+  expect(await screen.findByRole("dialog")).toBeTruthy();
 });
