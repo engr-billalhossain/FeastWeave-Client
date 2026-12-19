@@ -30,6 +30,9 @@ const card = z.object({
   minGuests: z.int().positive(),
 });
 const details = card.extend({
+  // The customer sends the observed revision back with a request so stale
+  // terms are rejected before a booking is created.
+  version: z.int().positive(),
   business: z.object({ name: text, description: text }),
   // Newer catalogue responses expose every package photo. Keep the field
   // permissive so one bad URL cannot hide an otherwise usable menu.

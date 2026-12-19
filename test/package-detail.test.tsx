@@ -20,6 +20,7 @@ vi.mock("next/image", () => ({
 
 const detail = {
   id: "pkg-1",
+  version: 3,
   name: "Royal Wedding Feast",
   category: { id: "cat-1", name: "Banquet" },
   cover: "https://images.example.test/cover.webp",

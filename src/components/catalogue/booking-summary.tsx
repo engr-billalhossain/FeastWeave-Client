@@ -6,19 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { useViewer } from "@/lib/auth-client";
-import { bookingHref } from "@/lib/booking";
+import { bookingHref, estimateTotal } from "@/lib/booking";
 import { formatPrice, type PackageDetails } from "@/lib/catalogue";
 import { cn } from "@/lib/utils";
 
+export const estimate = estimateTotal;
+
 function maxGuests(unitPriceMinor: number) {
   return Math.min(2147483647, Math.floor(Number.MAX_SAFE_INTEGER / unitPriceMinor));
-}
-
-export function estimate(offer: PackageDetails, guests: string) {
-  const count = Number(guests);
-  const valid =
-    Number.isInteger(count) && count >= offer.minGuests && count <= maxGuests(offer.unitPriceMinor);
-  return { count, valid, total: valid ? count * offer.unitPriceMinor : 0 };
 }
 
 // Only a validated, available offer gets a booking destination. Guests keep the

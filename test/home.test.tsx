@@ -31,6 +31,7 @@ vi.mock("@/lib/auth-client", () => ({
 const category = { id: "cat-1", name: "Banquet" };
 const offer = {
   id: "pkg-1",
+  version: 2,
   category,
   name: "Wedding feast",
   summary: "Kacchi biryani served with cucumber salad",

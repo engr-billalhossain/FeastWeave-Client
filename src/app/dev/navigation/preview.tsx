@@ -13,7 +13,7 @@ export function NavigationPreview() {
   const session = navigationSession(
     {
       isPending: state === "Loading",
-      data: role ? { user: { name: "Mira Ahmed", email: "mira@example.test" } } : null,
+      data: role ? { user: { name: "Billal Hossain", email: "billal@gmail.com" } } : null,
     },
     role,
     async () => {

@@ -16,12 +16,13 @@ export type DashboardRequest = {
   method?: "POST" | "PATCH" | "DELETE";
   body?: object;
   version?: number;
+  idempotencyKey?: string;
 };
 
 // Keep the token local to this request. A 401 from the API can mean the token
 // expired or its authorization version changed. Renew once through the cookie.
 export async function dashboardRequest(path: string, options: DashboardRequest = {}) {
-  const { signal, method, body, version } = options;
+  const { signal, method, body, version, idempotencyKey } = options;
   const limit = AbortSignal.timeout(10000);
   const timeout = signal ? AbortSignal.any([signal, limit]) : limit;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -38,6 +39,7 @@ export async function dashboardRequest(path: string, options: DashboardRequest =
         Authorization: "Bearer " + data.token,
         ...(body && { "Content-Type": "application/json" }),
         ...(version !== undefined && { "If-Match": '"' + version + '"' }),
+        ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
       },
       body: JSON.stringify(body),
       cache: "no-store",
