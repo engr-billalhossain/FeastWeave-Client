@@ -47,7 +47,7 @@ Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) 
 
 Send JSON from the configured client origin for POST requests. Unknown fields, including role and activation settings, are rejected before reaching provider handlers. The profile creation hook assigns Customer for both providers. Cookies are HttpOnly, SameSite=Lax and secure in production. They persist for seven days by default and renew after a day of use. Responses use `private, no-store`. Expose only approved error messages to users.
 
-Express currently protects `GET /me`, `GET /management/packages/:id`, `PATCH /notifications/:id/read` and the [admin category routes](#category-management). The other profile and media operations below are planned.
+Express currently protects `GET /me`, the [package management routes](#package-management), `PATCH /notifications/:id/read` and the [admin category routes](#category-management). The other profile and media operations below are planned.
 
 The API checks an EdDSA signature against Better Auth’s public JWKS. The issuer is `BETTER_AUTH_URL` or, when unset, `CLIENT_ORIGIN`. The subject must identify the user who owns the unexpired session in `sid`. The API compares `authorizationVersion` with the current profile and reads the role and active state from that profile on every request. Missing credentials, expired tokens, revoked sessions and stale versions return 401. A disabled account, missing profile or disallowed role returns 403. A missing or out-of-scope resource returns 404.
 
@@ -68,7 +68,7 @@ The homepage loads `GET /packages?featured=true&pageSize=3`, `GET /categories` a
 
 Active categories are ordered by accepted bookings across all dates, then by category ID. Confirmed, Preparation, In Progress and Completed count toward the ordering. The API returns no booking records or counts with categories. The first five link to the catalogue by `categoryId`.
 
-Package lists and detail links require a published, unarchived offer, active category, authorized business and active manager. The `category` field contains `id` and `name`. The `cover` field holds an HTTPS URL or `null`. Details include the public business name and description, package images and embedded menu rows.
+Public lists, featured results, detail links and new bookings require an available, public, unblocked and unarchived offer, an active category and an authorized business assigned to an active manager. The `category` field contains `id` and `name`. The `cover` field holds an HTTPS URL or `null`. Details include the public business name and description, package images and embedded menu rows.
 
 Testimonials expose only `id`, `feedback` and `rating` for up to three recent, approved reviews with publication consent. Each review must match the customer and package of a completed, paid booking. Development profiles are excluded. The homepage omits the section for an empty list.
 
@@ -79,16 +79,45 @@ Testimonials expose only `id`, `feedback` and `rating` for up to three recent, a
 | `GET /packages` | Public | `q`, `categoryId`, `minPriceMinor`, `maxPriceMinor`, `sort`, `featured`, `page`, `pageSize` → published cards and filtered total. |
 | `GET /packages/:id` | Public | Public offer, revision, full menu, additional info, public business and unit/minimum values. Hidden or unavailable → 404. |
 | `GET /testimonials` | Public | Bounded public review projection, or an empty list. |
-| `GET /management/packages` | M own, A all | Search, category, visibility, archive state and pagination. A may additionally filter by manager. |
-| `GET /management/packages/:id` | M own, A | Full offer including item rows, availability, moderation and revision. |
-| `POST /management/packages` | M | Complete package input → 201 package assigned to the authenticated business. |
-| `PATCH /management/packages/:id` | M own, A corrective | Allowed catalogue fields and expected version → validated next revision. Admin correction includes audit reason. |
-| `DELETE /management/packages/:id` | M own, A | Expected version and confirmed action → 204 archive with bookings preserved. |
-| `PATCH /admin/packages/:id/moderation` | A | Visibility restriction, featured selection and reason → updated moderation. Manager actions cannot reverse a restriction. |
 
-**Search example** — `GET /packages?q=feast&categoryId=cat-example&minPriceMinor=30000&maxPriceMinor=50000&sort=priceAsc&page=2&pageSize=12`. Apply the filters before using `priceAsc` or `priceDesc` and pagination. Reject inverted ranges and unsupported sorts. Cards carry ID, name, summary, cover, category, unitPriceMinor, currency and minGuests. Render a detail link from the ID.
+**Search example** — `GET /packages?q=feast&categoryId=672400000000000000000001&minPriceMinor=30000&maxPriceMinor=50000&sort=priceAsc&page=2&pageSize=12`. Apply the filters before using `priceAsc` or `priceDesc` and pagination. Reject inverted ranges and unsupported sorts. Cards carry ID, name, summary, cover, category, unitPriceMinor, currency and minGuests. Render a detail link from the ID.
 
-**Package input** — name, description, categoryId, nonempty imageIds, unitPriceMinor, minGuests, menu, additionalInfo and visibility. A menu row has name, short description, foodCategory and optional imageId. Preserve row IDs for edits, allocate new IDs on the server. Revalidate the merged offer. Reject an empty menu. There is no independent menu endpoint.
+### Package management
+
+| Method and path | Access | Input and result |
+| --- | --- | --- |
+| `GET /management/packages` | M own, A all | Filter by `q`, `categoryId`, `visibility`, `available`, `featured` and `archived`. Use `page` and `pageSize` for pagination. Only Admin can filter by `managerId`. |
+| `GET /management/packages/:id` | M own, A | Current offer with embedded menu, availability, moderation, version and `ETag`. |
+| `POST /management/packages` | M | Create an offer for the manager's authorized business. Returns 201 with `Location` and `ETag`. |
+| `PATCH /management/packages/:id` | M own | Send changed fields with `If-Match`. Returns the validated offer and new version. |
+| `DELETE /management/packages/:id` | M own | Send `If-Match` and an empty body. Returns 204 and archives the package. |
+
+For example, the following JSON offers lunch for BDT 500.25 per person. Replace the category and media IDs with existing records.
+
+```json
+{
+  "name": "Garden lunch",
+  "description": "Buffet service for outdoor receptions",
+  "categoryId": "672400000000000000000001",
+  "imageIds": ["672400000000000000000002"],
+  "unitPriceMinor": 50025,
+  "minGuests": 10,
+  "menu": [
+    { "name": "Pulao", "description": "Seasonal vegetables", "foodCategory": "Main" }
+  ],
+  "additionalInfo": "Serving utensils included",
+  "available": true,
+  "visibility": "Public"
+}
+```
+
+- Choose an active category and 1–12 distinct media IDs. The first image is the cover. Every image, including an optional menu `imageId`, must belong to the manager and have a usable HTTPS delivery URL. The package API accepts media IDs only.
+- Send positive integers for `unitPriceMinor` and `minGuests`. The minimum total must fit in a safe JSON integer. The server sets BDT, ownership, moderation and featured status.
+- `available` defaults to true, `visibility` to `Hidden` and `additionalInfo` to an empty string. Set `available` to false to pause an offer without changing its visibility. A manager cannot override a moderation block.
+- Send 1–100 complete menu rows. A patch that includes `menu` replaces the array. Keep each existing `itemId` once for rows you retain, omit it for new rows and leave removed rows out. Omitting a row's `imageId` clears its photo. There is no independent menu endpoint.
+- Copy the quoted version from `ETag` into `If-Match`. A missing version returns 428 and a stale one returns 412. Archival removes the offer from current reads and prevents further edits. Use `archived=true` on the management list to inspect archived offers. Existing bookings retain their original prices, menus and media references.
+
+Admins currently have read access. Planned admin operations include corrective edits and archival on the management routes, plus visibility restrictions and featured selection through `PATCH /admin/packages/:id/moderation`.
 
 ## Booking and event operations
 

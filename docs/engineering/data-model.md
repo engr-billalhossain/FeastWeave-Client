@@ -21,7 +21,7 @@ npm run db:seed
 npm run dev
 ```
 
-- `db:setup` creates missing domain collections, applies strict validators to existing ones and builds their indexes. The API checks these definitions before listening. Its runtime account needs collection and index metadata access. Keep schema modification and validation bypass permissions out of the runtime account.
+- `db:setup` creates missing domain collections, applies strict validators to existing ones and builds their indexes. It fills missing package availability flags while preserving explicit pauses. Run setup before starting the updated API. The API checks these definitions before listening. Its runtime account needs collection and index metadata access. Keep schema modification and validation bypass permissions out of the runtime account.
 - `db:seed` includes setup. It accepts only development or test mode and names ending in `_dev`, `_development` or `_test`. It uses stable IDs and `$setOnInsert` in a transaction, so reruns keep local edits and historical terms. The [T25 dataset](../delivery/test-plan.md#reference-dataset-for-t25) has seven bookings and four attempts. Expect BDT 58,000 gross, BDT 8,000 refunded and BDT 22,000 outstanding. Profiles use fictional IDs such as `dev:M1`. Media URLs are placeholders. No sign-in accounts or external charges are created.
 - `npm test` runs the server's offline checks. `npm run test:db` uses a temporary replica set independent of the configured database. It covers repeated setup and seed, adapter isolation, invalid writes, snapshot preservation, concurrent state changes, transaction rollback and payment races. The first run downloads a MongoDB binary unless `MONGOMS_SYSTEM_BINARY` names a local executable.
 - Production requires both variables. In development, omitting both leaves [HTTP liveness](api-contracts.md#service-health) available and database readiness at HTTP 503. A configured deployment needs a replica set or a sharded cluster. Keep these collections unsharded so the specified unique keys are available.
@@ -68,11 +68,13 @@ The [Better Auth MongoDB adapter](https://better-auth.com/docs/adapters/mongo) o
 | `businesses` | One manager per business. Name, contact, image, authorization and authorizing admin | Unique managerId. Authorized + name |
 | `categories` | Name, slug, description, active flag and at least one of icon or media imageId. Derive normalizedName with NFKC normalization, trimmed and collapsed whitespace and lowercase | Unique normalizedName. Unique slug. Active + name |
 | `media` | Owner-bound versioned image reference | Unique publicId + version. Owner + creation time |
-| `packages` | Business, manager, category, price, minimum, cover images, menu and independent visibility, moderation, featured and archive fields | Business + archive + update time. Category + archive. Partial indexes on public offers for price with or without category, normalized name and featured listings |
+| `packages` | Business, manager, category, price, minimum, cover images, menu and independent availability, visibility, moderation, featured and archive fields | Business or manager + archive + update time. Category + archive. Partial indexes on public offers for price with or without category, normalized name and featured listings |
 
 Each package contains 1–12 distinct image IDs and 1–100 menu rows. A row has an item ID unique within that menu, name, description, food category and nullable image ID. Bounded embedding makes a menu and its revision available in one read. Images remain references to versioned media.
 
-The public index filter is `visibility: "Public"`, `moderation: "Allowed"` and `archivedAt: null`. Queries must include this filter and also check the current manager, business and category. Price indexes end in `_id` to break ties in both directions. Normalized name indexes support prefix queries. Measure substring searches separately. Archive referenced packages and reassign or archive current offers before removing a category.
+The public index filter is `visibility: "Public"`, `moderation: "Allowed"` and `archivedAt: null`. Public queries and new bookings also require `available: true`, an active manager, their authorized business and an active category. Price indexes end in `_id` to break ties in both directions. Normalized name indexes support prefix queries. Measure substring searches separately.
+
+Package edits and archival match the owning manager, business, current version and null archive time. Each write commits with its audit entry. Assigning a package to a category changes the category's internal `lastAssignmentId` in the same transaction so concurrent category deletion must retry. Reassign or archive all current offers before deleting a category. Archival retains the package, media and booking snapshots.
 
 ## Booking aggregate
 
