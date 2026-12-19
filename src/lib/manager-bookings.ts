@@ -65,6 +65,35 @@ const managerBookingSchema = bookingResultSchema.extend({
 
 export type ManagerBooking = z.infer<typeof managerBookingSchema>;
 
+const managerPaymentSchema = z.object({
+  id: z.string(),
+  bookingId: z.string(),
+  reference: z.string().optional(),
+  merchantTransactionId: z.string().optional(),
+  providerReference: z.string().nullable().optional(),
+  amountMinor: z.int().nonnegative(),
+  currency: z.literal("BDT"),
+  status: z.string(),
+  method: z.string().nullable().optional(),
+  createdAt: z.string().optional(),
+  verifiedAt: z.string().nullable().optional(),
+  refundedAt: z.string().nullable().optional(),
+  bookingReference: z.string().optional(),
+  customerName: z.string().optional(),
+  packageName: z.string().optional(),
+  eventDate: z.iso.date().optional(),
+});
+export type ManagerPayment = z.infer<typeof managerPaymentSchema>;
+
+const managerPaymentSummarySchema = z.object({
+  grossReceivedMinor: z.string().regex(/^\d+$/),
+  refundedMinor: z.string().regex(/^\d+$/),
+  successfulCount: z.int().nonnegative(),
+  outstandingMinor: z.string().regex(/^\d+$/),
+  outstandingCount: z.int().nonnegative(),
+});
+export type ManagerPaymentSummary = z.infer<typeof managerPaymentSummarySchema>;
+
 const pageSchema = z.object({
   data: z.array(managerBookingSchema),
   meta: z.object({
@@ -131,6 +160,7 @@ function bookingsPath(options: {
   pageSize: number;
   search?: string;
   bookingStatus?: string;
+  awaitingPayment?: boolean;
 }) {
   const params = new URLSearchParams({
     view: options.view,
@@ -139,6 +169,7 @@ function bookingsPath(options: {
   });
   if (options.search?.trim()) params.set("search", options.search.trim());
   if (options.bookingStatus) params.set("bookingStatus", options.bookingStatus);
+  if (options.awaitingPayment) params.set("awaitingPayment", "true");
   return "/bookings?" + params;
 }
 
@@ -148,6 +179,7 @@ export async function listManagerBookings(options: {
   pageSize?: number;
   search?: string;
   bookingStatus?: string;
+  awaitingPayment?: boolean;
   signal?: AbortSignal;
 }) {
   const response = await responseFor(
@@ -157,6 +189,7 @@ export async function listManagerBookings(options: {
       pageSize: options.pageSize ?? 10,
       search: options.search,
       bookingStatus: options.bookingStatus,
+      awaitingPayment: options.awaitingPayment,
     }),
     { signal: options.signal },
   );
@@ -166,6 +199,33 @@ export async function listManagerBookings(options: {
 export async function getManagerBooking(id: string, signal?: AbortSignal) {
   const response = await responseFor("/bookings/" + encodeURIComponent(id), { signal });
   return z.object({ data: managerBookingSchema }).parse(await response.json()).data;
+}
+
+export async function listManagerPayments(options: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  signal?: AbortSignal;
+}) {
+  const params = new URLSearchParams({
+    page: String(options.page ?? 1),
+    pageSize: String(options.pageSize ?? 10),
+  });
+  if (options.search?.trim()) params.set("search", options.search.trim());
+  const response = await responseFor("/payments?" + params, { signal: options.signal });
+  return z
+    .object({
+      data: z.array(managerPaymentSchema),
+      meta: pageSchema.shape.meta,
+    })
+    .parse(await response.json());
+}
+
+export async function getManagerPaymentSummary(signal?: AbortSignal) {
+  const response = await responseFor("/payments/summary", { signal });
+  return managerPaymentSummarySchema.parse(
+    z.object({ data: managerPaymentSummarySchema }).parse(await response.json()).data,
+  );
 }
 
 export async function decideManagerBooking(

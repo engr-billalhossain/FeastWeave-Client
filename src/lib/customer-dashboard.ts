@@ -24,6 +24,7 @@ const attempt = z.object({
   amountMinor: z.int().nonnegative(),
   currency: z.literal("BDT").optional(),
   status: z.string(),
+  reason: z.string().nullable().optional(),
   method: z.string().nullable().optional(),
   createdAt: z.string().optional(),
   verifiedAt: z.string().nullable().optional(),
@@ -161,6 +162,20 @@ export async function getCustomerPayments(
   return paymentPage.parse(await response.json());
 }
 
+export async function getCustomerPaymentByTransactionId(
+  transactionId: string,
+  signal?: AbortSignal,
+) {
+  if (!/^[\da-fA-F]{24}$/.test(transactionId)) return null;
+  const response = await getCustomerPayments({ page: 1, pageSize: 50, q: transactionId, signal });
+  return (
+    response.data.find(
+      (payment) =>
+        payment.reference === transactionId || payment.merchantTransactionId === transactionId,
+    ) ?? null
+  );
+}
+
 export async function getCustomerProfile(signal?: AbortSignal) {
   const response = await responseFor("/me", { signal });
   return profile.parse(z.object({ data: profile }).parse(await response.json()).data);
@@ -204,7 +219,10 @@ export async function createCustomerCheckout(bookingId: string, idempotencyKey: 
     .parse(await response.json()).data;
   if (!result.checkoutUrl) return null;
   const url = new URL(result.checkoutUrl);
-  if (url.protocol !== "https:") {
+  if (
+    url.protocol !== "https:" ||
+    !["sandbox.sslcommerz.com", "securepay.sslcommerz.com"].includes(url.hostname)
+  ) {
     throw new CustomerDashboardError("The payment provider returned an unsafe checkout link.");
   }
   return url.href;

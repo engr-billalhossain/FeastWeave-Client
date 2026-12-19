@@ -126,6 +126,15 @@ const navigation: Record<Role, readonly DashboardNavigationItem[]> = {
       emptyDescription: "Accepted customer requests will appear here as scheduled events.",
     },
     {
+      section: "payments",
+      label: "Payment history",
+      href: `${dashboardPaths.Manager}/payments`,
+      icon: CreditCard,
+      description: "Review verified payments and outstanding completed balances.",
+      emptyTitle: "No payment activity yet",
+      emptyDescription: "Payment attempts and completed balances will appear here.",
+    },
+    {
       section: "reviews",
       label: "Reviews",
       href: `${dashboardPaths.Manager}/reviews`,

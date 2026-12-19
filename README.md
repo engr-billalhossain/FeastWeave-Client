@@ -2,7 +2,7 @@
 
 FeastWeave connects event organizers with catering businesses. Customers compare menus and request service at a fixed price per guest. Managers confirm availability and record delivery. Administrators manage access, moderate the catalogue and investigate booking or payment issues.
 
-**Project status** — Home, Catering Services, package details, About Us and Contact are available, with route-specific skeletons and custom 401, 404 and error screens. The Contact form validates name, email, topic and message, then prepares a draft in the visitor's email app; it never claims delivery because no message-delivery endpoint is configured. The marketplace supports debounced name search, category and price-per-guest filters, price sorting, pagination and a live result count, with every filter reflected in the URL. The homepage uses the [public catalogue endpoints](docs/engineering/api-contracts.md#catalogue) for featured menus, categories and approved feedback. Login, registration, session-aware navigation and role-specific dashboards use Better Auth. Admins can manage catering categories. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns MongoDB, catalogue visibility, bookings and payments. The booking UI and payment gateway integration are planned.
+**Project status** — Home, Catering Services, package details, About Us and Contact are available, with route-specific skeletons and custom 401, 404 and error screens. The Contact form validates name, email, topic and message, then prepares a draft in the visitor's email app; it never claims delivery because no message-delivery endpoint is configured. The marketplace supports debounced name search, category and price-per-guest filters, price sorting, pagination and a live result count, with every filter reflected in the URL. The homepage uses the [public catalogue endpoints](docs/engineering/api-contracts.md#catalogue) for featured menus, categories and approved feedback. Login, registration, session-aware navigation and role-specific dashboards use Better Auth. Customers can request bookings, pay the immutable full balance for completed bookings through sandbox SSLCOMMERZ checkout, and review verified outcomes. Managers can inspect transaction history and completed unpaid balances. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns MongoDB, authorization, gateway verification and settlement.
 
 ## Local development
 
@@ -28,6 +28,27 @@ On the [service health page](http://localhost:3000/health), **API online** confi
 Explore the [development component library](http://localhost:3000/dev/design-system) to try the [FeastWeave design system](docs/design/design-system.md) and copy React examples. It runs without the API and returns a 404 in production.
 
 To change the API address, set `NEXT_PUBLIC_API_URL` in `.env` at the client repository root. Include `/api/v1` in the URL. Git ignores this local file. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code. The client proxies `/api/auth/*` to the origin of `NEXT_PUBLIC_API_URL`. When the public API is behind a proxy, set the server-only `API_INTERNAL_ORIGIN` to the Express origin before building and running Next.js. Avoid pointing the rewrite back to Next.js.
+
+### Sandbox payment verification
+
+Follow the [server's sandbox setup](https://github.com/engr-billalhossain/FeastWeave-Server#sandbox-payments) before testing checkout. SSLCOMMERZ credentials belong only in the server `.env`. The browser never supplies an amount or merchant secret, and callback pages only display the payment state retrieved from the authenticated API.
+
+1. Configure the API with `SSLCOMMERZ_ENVIRONMENT=sandbox`, the sandbox merchant `SSLCOMMERZ_STORE_ID` and `SSLCOMMERZ_STORE_PASSWORD`, and `API_PUBLIC_ORIGIN` pointing to an HTTPS-reachable API or development tunnel. Keep production credentials and live mode out of this check. Restart the API.
+2. Sign in as a Customer, create a booking, and use a Manager account to advance it to **Completed**. Return as the booking owner and open its details or Payment history.
+3. Start checkout. Confirm the hosted page is on `sandbox.sslcommerz.com` and the full amount matches the saved booking total. Complete a transaction using the sandbox methods and test credentials supplied by SSLCOMMERZ.
+4. Confirm that the customer result becomes **Payment verified** only after server validation. Confirm the manager sees the verified attempt and that the outstanding balance is removed.
+5. Run the server integration and gateway adapter tests. Repeat a callback and submit a forged return status/amount; the ledger must contain one settlement and one receipt notice, and unverified evidence must never set Paid.
+
+```sh
+# In FeastWeave Server
+npm test
+npm run test:db
+
+# In FeastWeave Client
+npm test -- test/payment-ui.test.tsx
+```
+
+Use the official [SSLCOMMERZ validation](https://developer.sslcommerz.com/doc/v4/order-validation.html), [IPN](https://sandbox.sslcommerz.com/doc/v4/ipn.html), and [transaction query](https://developer.sslcommerz.com/doc/v4/order-query.html) references for current sandbox instructions. Do not use live payment credentials or customer card data for this walkthrough.
 
 For [MongoDB setup and development data](docs/engineering/data-model.md#setup-and-verification), run the database commands in **FeastWeave Server**. Keep `MONGODB_URI` and `MONGODB_DB` in the server environment. The [readiness endpoint](http://localhost:5000/api/v1/ready) checks database connectivity. The health panel can still run with an unconfigured development API.
 
