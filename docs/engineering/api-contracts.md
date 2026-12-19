@@ -47,7 +47,7 @@ Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) 
 
 Send JSON from the configured client origin for POST requests. Unknown fields, including role and activation settings, are rejected before reaching provider handlers. The profile creation hook assigns Customer for both providers. Cookies are HttpOnly, SameSite=Lax and secure in production. They persist for seven days by default and renew after a day of use. Responses use `private, no-store`. Expose only approved error messages to users.
 
-Express currently protects `GET /me`, `GET /management/packages/:id` and `PATCH /notifications/:id/read`. The other profile and media operations below are planned.
+Express currently protects `GET /me`, `GET /management/packages/:id`, `PATCH /notifications/:id/read` and the [admin category routes](#category-management). The other profile and media operations below are planned.
 
 The API checks an EdDSA signature against Better Auth’s public JWKS. The issuer is `BETTER_AUTH_URL` or, when unset, `CLIENT_ORIGIN`. The subject must identify the user who owns the unexpired session in `sid`. The API compares `authorizationVersion` with the current profile and reads the role and active state from that profile on every request. Missing credentials, expired tokens, revoked sessions and stale versions return 401. A disabled account, missing profile or disallowed role returns 403. A missing or out-of-scope resource returns 404.
 
@@ -74,7 +74,8 @@ Testimonials expose only `id`, `feedback` and `rating` for up to three recent, a
 
 | Method and path | Access | Input → result |
 | --- | --- | --- |
-| `GET /categories` | Public | Active category names, descriptions and icons or images. |
+| `GET /categories` | Public | Ranked active categories with `id`, `name`, `slug`, `description`, `icon` and an HTTPS `image` URL or null. |
+| `GET /categories/:key` | Public | Same fields for one active category by ID or slug. A missing or hidden category returns 404. |
 | `GET /packages` | Public | `q`, `categoryId`, `minPriceMinor`, `maxPriceMinor`, `sort`, `featured`, `page`, `pageSize` → published cards and filtered total. |
 | `GET /packages/:id` | Public | Public offer, revision, full menu, additional info, public business and unit/minimum values. Hidden or unavailable → 404. |
 | `GET /testimonials` | Public | Bounded public review projection, or an empty list. |
@@ -160,14 +161,33 @@ Provider references include [hosted checkout](https://developer.sslcommerz.com/i
 | `GET /admin/users` and `GET /admin/users/:id` | A | Role, name/email search, active state, page → user list or safe detail with associated business links. |
 | `POST /admin/users/:id/promotions` | A | Intent authorizeManager or promoteAdmin, reason, expected version and business information for managers → updated access. Verify actor, customer eligibility and allowed target server-side. |
 | `PATCH /admin/managers/:id/access` | A | Active boolean, version and reason → suspension or activation with session invalidation. |
-| `GET /admin/categories` and `GET /admin/categories/:id` | A | Category records with usage counts and version. |
-| `POST /admin/categories` | A | Name, description and icon or imageId → 201 category. Reject duplicate normalized names. |
-| `PATCH /admin/categories/:id` and `DELETE /admin/categories/:id` | A | Versioned edits or deletion → updated category or 204. Active references on deletion → 409. |
+| `GET /admin/categories` and `GET /admin/categories/:id` | A | All categories in normalized name order or one category, including hidden records. Adds `active`, `imageId`, `packageCount`, `version`, `createdAt` and `updatedAt` to the public fields. |
+| `POST /admin/categories` | A | [Category input](#category-management) → 201 category with a Location header. |
+| `PATCH /admin/categories/:id` and `DELETE /admin/categories/:id` | A | Versioned partial edit → 200 category. Versioned deletion → 204. Unarchived packages block deletion with 409. |
 | `GET /admin/issues` and `POST /admin/bookings/:id/issues` | A | Filter by booking or state, or create a case from a report with type and reason. |
 | `PATCH /admin/issues/:id` | A | Case stage, notes, resolution and version → recorded disposition. No amount or settlement override. |
 | `GET /analytics/overview` | C, M, A scoped | Optional local period → role KPIs, recent records and distribution. M and A include revenue series, popular offers, successful count and outstanding totals. A includes manager breakdown. |
 
 Each analytics response declares its scope, date interval, currency and time zone. Report zero counts for empty states. The server applies the [aggregation definitions](data-model.md#analytics).
+
+### Category management
+
+Send JSON to `POST /api/v1/admin/categories` with an active Admin's bearer token. This example also works with an empty media library.
+
+```json
+{
+  "name": "Garden dinner",
+  "slug": "garden-dinner",
+  "description": "Outdoor menus for an evening reception.",
+  "icon": "trees",
+  "active": true
+}
+```
+
+- Require a name of 1–160 characters and a description of 1–1,000 characters. Names use NFKC, collapsed whitespace and case-insensitive uniqueness. Slugs are lowercase Unicode words separated by single hyphens, up to 160 characters. Reserve 24 hexadecimal digits for IDs. Omitting the slug on creation generates it from the name. Renaming leaves it unchanged unless the edit includes a slug. Duplicate names or slugs, including hidden ones, return 409 `DUPLICATE_CATEGORY`.
+- Supply at least one of `icon` or `imageId`. Use `null` to clear either field on an edit. Icons are `utensils`, `soup`, `cake`, `heart`, `briefcase-business`, `trees`, `users`, `chef-hat`, `coffee`, `cooking-pot`, `party-popper` and `leaf`. A new image reference must identify an existing media record owned by the acting admin with a usable HTTPS URL. The separate media upload endpoint is planned.
+- Visibility uses `active`, which defaults to true. Setting it to false removes the category and its packages from discovery. The admin count includes every unarchived package, even hidden or blocked ones. Reassign or archive them before retrying a 409 `CATEGORY_IN_USE`.
+- Single admin records return a quoted version in `ETag`. Send that value as `If-Match` for edits and deletion. A missing version returns 428, a malformed version returns 400 and a stale one returns 412. Send only changed fields for a partial edit and no body for deletion. The server records a successful mutation and its audit entry in one transaction.
 
 ## FeastWeave Assistant
 

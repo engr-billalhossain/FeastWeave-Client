@@ -26,7 +26,7 @@ npm run dev
 - `npm test` runs the server's offline checks. `npm run test:db` uses a temporary replica set independent of the configured database. It covers repeated setup and seed, adapter isolation, invalid writes, snapshot preservation, concurrent state changes, transaction rollback and payment races. The first run downloads a MongoDB binary unless `MONGOMS_SYSTEM_BINARY` names a local executable.
 - Production requires both variables. In development, omitting both leaves [HTTP liveness](api-contracts.md#service-health) available and database readiness at HTTP 503. A configured deployment needs a replica set or a sharded cluster. Keep these collections unsharded so the specified unique keys are available.
 
-**Deployment and rollback.** Back up the database and record existing validators and indexes. Check for malformed historical records and duplicate keys before applying changes. `collMod` applies validators to later writes. Setup does not rewrite old data or remove conflicting indexes. Test changes on a restored copy, run setup with a migration account, then start the matching API build and verify `GET /api/v1/ready`. On failure, pause writes, restore compatible validator and index definitions with the prior server version and reconcile any new settlements before reopening checkout. Preserve the ledger and unresolved attempts.
+**Deployment and rollback.** Back up the database and record existing validators and indexes. Check for malformed historical records and duplicate keys before applying changes. `collMod` applies validators to later writes. Setup adds a slug and null image reference to legacy icon-only categories before creating the unique slug index. If a derived slug is invalid or already taken, setup uses an ID-based slug. Repeated setup preserves existing slugs. Resolve conflicting indexes separately. Test changes on a restored copy, run setup with a migration account, then start the matching API build and verify `GET /api/v1/ready`. On failure, pause writes, restore compatible validator and index definitions with the prior server version and reconcile any new settlements before reopening checkout. Preserve the ledger and unresolved attempts.
 
 ## Relationships
 
@@ -66,7 +66,7 @@ The [Better Auth MongoDB adapter](https://better-auth.com/docs/adapters/mongo) o
 | --- | --- | --- |
 | `profiles` | Stores role, active state, authorization version and record version separately from credentials | Unique userId. Role + active |
 | `businesses` | One manager per business. Name, contact, image, authorization and authorizing admin | Unique managerId. Authorized + name |
-| `categories` | Reusable name, description, icon and active flag. Derive normalizedName with NFKC normalization, trimmed and collapsed whitespace and lowercase | Unique normalizedName. Active + name |
+| `categories` | Name, slug, description, active flag and at least one of icon or media imageId. Derive normalizedName with NFKC normalization, trimmed and collapsed whitespace and lowercase | Unique normalizedName. Unique slug. Active + name |
 | `media` | Owner-bound versioned image reference | Unique publicId + version. Owner + creation time |
 | `packages` | Business, manager, category, price, minimum, cover images, menu and independent visibility, moderation, featured and archive fields | Business + archive + update time. Category + archive. Partial indexes on public offers for price with or without category, normalized name and featured listings |
 

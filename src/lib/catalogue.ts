@@ -12,6 +12,13 @@ export const categorySchema = category.extend({
   icon: text.nullable(),
   image: photo,
 });
+// Earlier catalogue responses can still populate filters and link to packages by ID.
+const publicCategory = categorySchema.partial({
+  slug: true,
+  description: true,
+  icon: true,
+  image: true,
+});
 const card = z.object({
   id,
   name: text,
@@ -98,7 +105,7 @@ export const categoryQuery = queryOptions({
   ...defaults,
   queryKey: ["categories"],
   queryFn: async ({ signal }) =>
-    z.object({ data: z.array(categorySchema) }).parse(await request("/categories", signal)).data,
+    z.object({ data: z.array(publicCategory) }).parse(await request("/categories", signal)).data,
 });
 
 export const testimonialQuery = queryOptions({

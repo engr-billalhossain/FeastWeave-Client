@@ -2,7 +2,7 @@
 
 FeastWeave connects event organizers with catering businesses. Customers compare menus and request service at a fixed price per guest. Managers confirm availability and record delivery. Administrators manage access, moderate the catalogue and investigate booking or payment issues.
 
-**Project status** — Home, Catering Services, package details, About Us and Contact are available. The homepage uses the [public catalogue endpoints](docs/engineering/api-contracts.md#catalogue) for featured menus, categories and approved feedback. Login, registration, session-aware navigation and role-specific dashboard entry pages use Better Auth. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns MongoDB, catalogue visibility, bookings and payments. The booking UI, dashboard modules and payment gateway integration are planned.
+**Project status** — Home, Catering Services, package details, About Us and Contact are available. The homepage uses the [public catalogue endpoints](docs/engineering/api-contracts.md#catalogue) for featured menus, categories and approved feedback. Login, registration, session-aware navigation and role-specific dashboards use Better Auth. Admins can manage catering categories. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns MongoDB, catalogue visibility, bookings and payments. The booking UI and payment gateway integration are planned.
 
 ## Local development
 
@@ -20,6 +20,8 @@ Run the companion server version with the public catalogue routes. Restart an ol
 Try [Register](http://localhost:3000/register) and [Login](http://localhost:3000/login) using the configured hostname. Email/password works with `dev:local`. For Google authentication, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Express and configure [the Google callback](docs/engineering/api-contracts.md#identity-and-profiles). Keep all authentication secrets on the server.
 
 Open [Dashboard](http://localhost:3000/dashboard) to enter the workspace for the current role. Next.js checks the session with Express. The browser waits for Better Auth to finish restoring the session, obtains a short-lived JWT and checks [`GET /api/v1/me`](docs/engineering/api-contracts.md#identity-and-profiles) before rendering private content. A failed network check offers a retry. The browser keeps the JWT only for that request.
+
+Admins can open [Manage categories](http://localhost:3000/dashboard/admin/categories) to choose an icon or attach an existing media ID, change visibility and review package counts. Hiding a category also hides its packages from public search. The homepage shows the top five active categories. For an existing database, run `npm run db:setup` in FeastWeave Server before starting the updated API. The `dev:local` command runs setup automatically. See the [category API](docs/engineering/api-contracts.md#category-management) for field and version rules.
 
 On the [service health page](http://localhost:3000/health), **API online** confirms that the browser received a valid response from [the health endpoint](http://localhost:5000/api/v1/health). Use **Check now** for another sample. The chart keeps up to 12 successful checks in memory. If the server is stopped, the page still loads and offers a retry.
 

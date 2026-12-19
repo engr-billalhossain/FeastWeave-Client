@@ -11,10 +11,19 @@ const accountSchema = viewerSchema.pick({ user: true, role: true }).extend({
 const responseSchema = z.object({ data: accountSchema });
 export type DashboardAccount = z.infer<typeof accountSchema>;
 
-// Keep the token local to this read. A 401 from the API can mean the token
+export type DashboardRequest = {
+  signal?: AbortSignal;
+  method?: "POST" | "PATCH" | "DELETE";
+  body?: object;
+  version?: number;
+};
+
+// Keep the token local to this request. A 401 from the API can mean the token
 // expired or its authorization version changed. Renew once through the cookie.
-export async function readDashboardAccount(signal: AbortSignal) {
-  const timeout = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+export async function dashboardRequest(path: string, options: DashboardRequest = {}) {
+  const { signal, method, body, version } = options;
+  const limit = AbortSignal.timeout(10000);
+  const timeout = signal ? AbortSignal.any([signal, limit]) : limit;
   for (let attempt = 0; attempt < 2; attempt++) {
     const { data, error } = await authClient.token({
       fetchOptions: { signal: timeout, redirect: "error" },
@@ -23,8 +32,14 @@ export async function readDashboardAccount(signal: AbortSignal) {
     if (error?.status === 403) return { status: "disabled" } as const;
     if (error || !data?.token) throw new Error("Could not obtain an access token.");
 
-    const response = await fetch(apiUrl.replace(/\/+$/, "") + "/me", {
-      headers: { Authorization: "Bearer " + data.token },
+    const response = await fetch(apiUrl.replace(/\/+$/, "") + path, {
+      method,
+      headers: {
+        Authorization: "Bearer " + data.token,
+        ...(body && { "Content-Type": "application/json" }),
+        ...(version !== undefined && { "If-Match": '"' + version + '"' }),
+      },
+      body: JSON.stringify(body),
       cache: "no-store",
       credentials: "omit",
       redirect: "error",
@@ -32,10 +47,16 @@ export async function readDashboardAccount(signal: AbortSignal) {
     });
     if (response.status === 401) continue;
     if (response.status === 403) return { status: "disabled" } as const;
-    if (!response.ok) break;
-    const { data: account } = responseSchema.parse(await response.json());
-    return { status: "authenticated", account } as const;
+    return { status: "response", response } as const;
   }
   // A live session with a failing API is not evidence that the user signed out.
   throw new Error("Could not verify dashboard access.");
+}
+
+export async function readDashboardAccount(signal: AbortSignal) {
+  const result = await dashboardRequest("/me", { signal });
+  if (result.status !== "response") return result;
+  if (!result.response.ok) throw new Error("Could not verify dashboard access.");
+  const { data: account } = responseSchema.parse(await result.response.json());
+  return { status: "authenticated", account } as const;
 }

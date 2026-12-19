@@ -4,13 +4,16 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Home from "@/app/(public)/page";
 import { Catalogue } from "@/components/catalogue/catalogue";
 import { PackageView } from "@/components/catalogue/package-view";
+import { Categories } from "@/components/home/categories";
 import { Featured } from "@/components/home/featured";
 import { Testimonials } from "@/components/home/testimonials";
 import { formatPrice } from "@/lib/catalogue";
 import type { ReactNode } from "react";
 
 vi.mock("next/image", () => ({
-  default: ({ alt }: { alt: string }) => (alt ? <span role="img" aria-label={alt} /> : null),
+  default: ({ alt, src, onError }: { alt: string; src: string; onError?: () => void }) => (
+    <img alt={alt} src={src} onError={onError} />
+  ),
 }));
 vi.mock("next/form", () => ({ default: "form" }));
 
@@ -116,6 +119,48 @@ test("an invalid menu response is recoverable and no substitute price is display
   fireEvent.click(retry);
   expect(await screen.findByRole("article")).toBeTruthy();
   expect(screen.getByRole("img", { name: "No photo available" })).toBeTruthy();
+});
+
+test("the first five ranked categories show their artwork, descriptions and filtered links", async () => {
+  const image = "https://images.example.test/table.webp";
+  const rows = Array.from({ length: 6 }, (_, index) => ({
+    id: "cat-" + index,
+    name: "Party " + index,
+    slug: "party-" + index,
+    description: "Party menu " + index,
+    image: index === 0 ? image : null,
+    icon: index === 0 ? null : "cake",
+  }));
+  request.mockResolvedValueOnce(body(rows));
+  mount(<Categories />);
+  const first = await screen.findByRole("link", { name: "Party 0", description: "Party menu 0" });
+  expect(first.getAttribute("href")).toBe("/packages?categoryId=cat-0");
+  const photo = within(first).getByAltText("");
+  expect(photo.getAttribute("src")).toBe(image);
+  fireEvent.error(photo);
+  expect(within(first).getByAltText("").getAttribute("src")).not.toBe(image);
+  expect(screen.getByRole("link", { name: "Party 1" }).querySelector(".lucide-cake")).toBeTruthy();
+  expect(screen.getAllByRole("link", { name: /^Party/ })).toHaveLength(5);
+  expect(screen.queryByText("Party 5")).toBeNull();
+  expect(screen.queryByText("Weddings")).toBeNull();
+});
+
+test("failed category reads keep occasion searches usable and retry independently", async () => {
+  request
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      body([{ ...category, description: "Dinner service", icon: "utensils" }]),
+    );
+  mount(<Categories />);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByRole("link", { name: "Corporate" }).getAttribute("href")).toBe(
+    "/packages?q=Corporate",
+  );
+  fireEvent.click(retry);
+  expect(
+    await screen.findByRole("link", { name: "Banquet", description: "Dinner service" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Corporate" })).toBeNull();
 });
 
 test("testimonials come only from the public projection and can recover after an outage", async () => {
