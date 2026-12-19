@@ -47,16 +47,20 @@ Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) 
 
 Send JSON from the configured client origin for POST requests. Unknown fields, including role and activation settings, are rejected before reaching provider handlers. The profile creation hook assigns Customer for both providers. Cookies are HttpOnly, SameSite=Lax and secure in production. They persist for seven days by default and renew after a day of use. Responses use `private, no-store`. Expose only approved error messages to users.
 
-The following profile and media operations are planned separately from the implemented auth routes.
+Express currently protects `GET /me`, `GET /management/packages/:id` and `PATCH /notifications/:id/read`. The other profile and media operations below are planned.
+
+The API checks an EdDSA signature against Better Auth’s public JWKS. The issuer is `BETTER_AUTH_URL` or, when unset, `CLIENT_ORIGIN`. The subject must identify the user who owns the unexpired session in `sid`. The API compares `authorizationVersion` with the current profile and reads the role and active state from that profile on every request. Missing credentials, expired tokens, revoked sessions and stale versions return 401. A disabled account, missing profile or disallowed role returns 403. A missing or out-of-scope resource returns 404.
+
+The dashboard requests a JWT with the same-origin session cookie, then sends only the bearer token to `GET /me`. It can renew and retry that read once after a 401. A session or API outage keeps dashboard content hidden and offers a retry.
 
 | Method and path | Access | Input → result |
 | --- | --- | --- |
-| `GET /me` | C, M, A | Identity, current role, active status, safe profile, business when assigned and applicable versions. No credential fields. |
+| `GET /me` | C, M, A | `user` with ID, name, email and image, plus `profileId`, `role`, `active`, `version` and an assigned manager’s business summary or null. |
 | `PATCH /me` | C, M own | Name, avatarId, phone, address → validated profile. Identity changes use the Better Auth service. No role or email override. |
 | `PATCH /me/business` | M own | Name, description, phone, address, imageId → updated business. |
 | `POST /media` | C, M, A | File and purpose → 201 media ID, safe delivery URL and dimensions. C avatar only. M avatar, business, package or item. A moderation or category. Check ownership again on attachment. |
 | `GET /notifications` | Authenticated owner | Page and unread filter → own status events in newest-first order. |
-| `PATCH /notifications/:id/read` | Authenticated owner | Empty body → idempotent read timestamp. |
+| `PATCH /notifications/:id/read` | Authenticated recipient, including Admin | Empty body → `id` and the first `readAt` timestamp. Repeated requests preserve that timestamp. |
 
 ## Catalogue
 

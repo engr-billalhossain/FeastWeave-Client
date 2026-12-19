@@ -10,18 +10,36 @@ const auth = vi.hoisted(() => ({
   google: vi.fn(),
   refetch: vi.fn(),
   replace: vi.fn(),
+  session: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: auth.replace }) }));
 vi.mock("@/lib/auth-client", () => ({
-  useViewer: () => ({ viewer: null, pending: false, error: null, refetch: auth.refetch }),
+  useViewer: auth.session,
   authClient: {
     signIn: { email: auth.login, social: auth.google },
     signUp: { email: auth.signup },
   },
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  auth.session.mockReturnValue({
+    viewer: null,
+    pending: false,
+    error: null,
+    refetch: auth.refetch,
+  });
+});
 afterEach(cleanup);
+
+test("login waits for session refresh before choosing a dashboard", () => {
+  auth.session.mockReturnValue({ viewer: { role: "Admin" }, refetching: true });
+  const { rerender } = render(<AuthForm mode="login" />);
+  expect(auth.replace).not.toHaveBeenCalled();
+  auth.session.mockReturnValue({ viewer: { role: "Customer" }, refetching: false });
+  rerender(<AuthForm mode="login" />);
+  expect(auth.replace).toHaveBeenCalledWith("/dashboard/customer");
+});
 
 test("only local permitted destinations survive login and account switching", () => {
   for (const path of [

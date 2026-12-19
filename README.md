@@ -17,6 +17,8 @@ Open [FeastWeave](http://localhost:3000) to browse the [public layout](docs/desi
 
 Try [Register](http://localhost:3000/register) and [Login](http://localhost:3000/login) using the configured hostname. Email/password works with `dev:local`. For Google authentication, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Express and configure [the Google callback](docs/engineering/api-contracts.md#identity-and-profiles). Keep all authentication secrets on the server.
 
+Open [Dashboard](http://localhost:3000/dashboard) to enter the workspace for the current role. Next.js checks the session with Express. The browser waits for Better Auth to finish restoring the session, obtains a short-lived JWT and checks [`GET /api/v1/me`](docs/engineering/api-contracts.md#identity-and-profiles) before rendering private content. A failed network check offers a retry. The browser keeps the JWT only for that request.
+
 On the [service health page](http://localhost:3000/health), **API online** confirms that the browser received a valid response from [the health endpoint](http://localhost:5000/api/v1/health). Use **Check now** for another sample. The chart keeps up to 12 successful checks in memory. If the server is stopped, the page still loads and offers a retry.
 
 Explore the [development component library](http://localhost:3000/dev/design-system) to try the [FeastWeave design system](docs/design/design-system.md) and copy React examples. It runs without the API and returns a 404 in production.
@@ -39,6 +41,7 @@ For [MongoDB setup and development data](docs/engineering/data-model.md#setup-an
 
 - `src/app/` contains the Next.js App Router layout, page, Tailwind CSS theme, TanStack Query provider, Motion preferences and Sonner notifications.
 - `src/app/(public)/` shares the navbar and footer in `src/components/public/`. Public destinations and support details live in `src/lib/public-site.ts`.
+- `src/app/dashboard/[role]/layout.tsx` checks the requested workspace. `src/components/auth/dashboard-guard.tsx` rechecks access in the browser. Each private data request must also enforce authorization in Express. Run `npm test` here for session restoration and renewal checks and `npm run test:db` in FeastWeave Server for the JWT and ownership integration suite.
 - `components.json` configures shadcn/ui. Shared components live under `src/components/ui/` and use the `@/lib/utils` class helper. Add components with `npx shadcn@latest add <component>`.
 - `src/components/health-panel.tsx` shows the live health check with Lucide React icons and a Recharts chart. `src/components/refresh-form.tsx` uses React Hook Form and Zod to validate the refresh interval.
 - `src/lib/health.ts` calls the API and validates the JSON response. The page can be built without a running server.

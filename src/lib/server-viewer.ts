@@ -19,11 +19,12 @@ export async function serverViewer() {
       signal: AbortSignal.timeout(6000),
       headers: { cookie: session.name + "=" + encodeURIComponent(session.value) },
     });
-    if (response.status === 401 || response.status === 403) return { status: "guest" } as const;
+    if (response.status === 401) return { status: "guest" } as const;
+    if (response.status === 403) return { status: "disabled" } as const;
     if (!response.ok) return { status: "unavailable" } as const;
     const data = viewerSchema.nullable().parse(await response.json());
     if (!data) return { status: "guest" } as const;
-    return { status: "authenticated", role: data.role } as const;
+    return { status: "authenticated", role: data.role, userId: data.user.id } as const;
   } catch {
     return { status: "unavailable" } as const;
   }

@@ -1,0 +1,226 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import RoleLayout from "@/app/dashboard/[role]/layout";
+import DashboardIndex from "@/app/dashboard/page";
+import { DashboardGuard } from "@/components/auth/dashboard-guard";
+import { DashboardWelcome } from "@/components/auth/dashboard-welcome";
+
+const mocks = vi.hoisted(() => {
+  // Better Auth captures the transport when the client is created. Exercise
+  // the real JWT plugin while controlling session timing independently.
+  const http = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", http);
+  return { http, viewer: vi.fn(), server: vi.fn(), replace: vi.fn() };
+});
+
+vi.mock("@/lib/auth-client", async (original) => ({
+  ...(await original<typeof import("@/lib/auth-client")>()),
+  useViewer: mocks.viewer,
+}));
+vi.mock("@/lib/server-viewer", () => ({ serverViewer: mocks.server }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mocks.replace }),
+  usePathname: () => "/dashboard/customer/bookings",
+  notFound: () => {
+    throw new Error("Not found");
+  },
+  redirect: (href: string) => {
+    throw new Error(href);
+  },
+}));
+
+const user = { id: "one", name: "Mira", email: "mira@example.test" };
+const viewer = { user, role: "Customer" };
+const account = { ...viewer, active: true };
+const session = { pending: false, refetching: false, error: null, viewer };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubGlobal("fetch", mocks.http);
+  mocks.viewer.mockReturnValue(session);
+});
+afterEach(cleanup);
+
+function dashboard() {
+  const client = new QueryClient();
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <DashboardGuard userId={user.id} role="Customer">
+        <DashboardWelcome />
+      </DashboardGuard>
+    </QueryClientProvider>
+  );
+  const result = render(tree());
+  return () => result.rerender(tree());
+}
+
+test("Better Auth restores a delayed session and removes private content after sign-out", async () => {
+  const { authClient, useViewer } =
+    await vi.importActual<typeof import("@/lib/auth-client")>("@/lib/auth-client");
+  mocks.viewer.mockImplementation(useViewer);
+  const restored = Promise.withResolvers<Response>();
+  mocks.http
+    .mockReturnValueOnce(restored.promise)
+    .mockResolvedValueOnce(Response.json({ token: "issued" }))
+    .mockResolvedValueOnce(Response.json({ data: account }))
+    .mockResolvedValueOnce(Response.json({ success: true }))
+    .mockResolvedValueOnce(Response.json(null));
+
+  dashboard();
+  await waitFor(() => expect(mocks.http).toHaveBeenCalledOnce());
+  expect(String(mocks.http.mock.calls[0]?.[0])).toMatch(/\/api\/auth\/get-session$/);
+  expect(screen.queryByText(/Welcome/)).toBeNull();
+  expect(mocks.replace).not.toHaveBeenCalled();
+  restored.resolve(
+    Response.json({
+      ...viewer,
+      session: { expiresAt: new Date(Date.now() + 60000).toISOString() },
+    }),
+  );
+  expect(await screen.findByText("Welcome, Mira")).toBeTruthy();
+  expect(mocks.replace).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await authClient.signOut();
+  });
+  await waitFor(() =>
+    expect(mocks.replace).toHaveBeenCalledWith(
+      "/login?returnTo=%2Fdashboard%2Fcustomer%2Fbookings",
+    ),
+  );
+  expect(screen.queryByText(/Welcome/)).toBeNull();
+});
+
+test("the layout waits for restoration, then checks the current account with a bearer JWT", async () => {
+  const response = Promise.withResolvers<Response>();
+  mocks.http
+    .mockResolvedValueOnce(Response.json({ token: "issued" }))
+    .mockReturnValueOnce(response.promise);
+  mocks.viewer.mockReturnValue({ ...session, pending: true, viewer: null });
+  const update = dashboard();
+  expect(screen.getByRole("status").textContent).toContain("Checking");
+  expect(mocks.replace).not.toHaveBeenCalled();
+  expect(mocks.http).not.toHaveBeenCalled();
+
+  mocks.viewer.mockReturnValue({
+    ...session,
+    refetching: true,
+    viewer: { ...viewer, role: "Admin" },
+  });
+  update();
+  expect(mocks.replace).not.toHaveBeenCalled();
+  expect(mocks.http).not.toHaveBeenCalled();
+  mocks.viewer.mockReturnValue(session);
+  update();
+  await waitFor(() => expect(mocks.http).toHaveBeenCalledTimes(2));
+  const [tokenUrl, tokenInit] = mocks.http.mock.calls[0]!;
+  expect(String(tokenUrl)).toMatch(/\/api\/auth\/token$/);
+  expect(tokenInit).toMatchObject({ method: "GET", credentials: "include", cache: "no-store" });
+  expect(mocks.http).toHaveBeenLastCalledWith(
+    expect.stringMatching(/\/api\/v1\/me$/),
+    expect.objectContaining({
+      headers: { Authorization: "Bearer issued" },
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+    }),
+  );
+  expect(screen.queryByText(/Welcome/)).toBeNull();
+  response.resolve(Response.json({ data: account }));
+  expect(await screen.findByText("Welcome, Mira")).toBeTruthy();
+  expect(mocks.replace).not.toHaveBeenCalled();
+
+  mocks.viewer.mockReturnValue({ ...session, viewer: null });
+  update();
+  expect(screen.queryByText(/Welcome/)).toBeNull();
+  expect(mocks.replace).toHaveBeenCalledWith("/login?returnTo=%2Fdashboard%2Fcustomer%2Fbookings");
+});
+
+test("a cached role cannot redirect the user away from the current dashboard", async () => {
+  mocks.viewer.mockReturnValue({ ...session, viewer: { ...viewer, role: "Admin" } });
+  mocks.http
+    .mockResolvedValueOnce(Response.json({ token: "issued" }))
+    .mockResolvedValueOnce(Response.json({ data: account }));
+  dashboard();
+  expect(await screen.findByText("Welcome, Mira")).toBeTruthy();
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
+test("a confirmed role change redirects without showing the old dashboard", async () => {
+  mocks.http
+    .mockResolvedValueOnce(Response.json({ token: "issued" }))
+    .mockResolvedValueOnce(Response.json({ data: { ...account, role: "Manager" } }));
+  dashboard();
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/dashboard/manager"));
+  expect(screen.queryByText(/Welcome/)).toBeNull();
+});
+
+test("a protected read renews once on 401 and uses the replacement token", async () => {
+  mocks.http
+    .mockResolvedValueOnce(Response.json({ token: "first" }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(Response.json({ token: "second" }))
+    .mockResolvedValueOnce(Response.json({ data: account }));
+  dashboard();
+  expect(await screen.findByText("Welcome, Mira")).toBeTruthy();
+  expect(mocks.http).toHaveBeenCalledTimes(4);
+  expect(mocks.http.mock.calls[3]?.[1]?.headers).toEqual({ Authorization: "Bearer second" });
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
+test("repeated API rejection with a live session stops at one retry", async () => {
+  for (let i = 0; i < 2; i++) {
+    mocks.http
+      .mockResolvedValueOnce(Response.json({ token: "issued" }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  }
+  dashboard();
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(mocks.http).toHaveBeenCalledTimes(4);
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
+test.each([403, 503])(
+  "an HTTP %i during token issuance fails closed without a login loop",
+  async (status) => {
+    mocks.http.mockResolvedValueOnce(Response.json({ message: "internal" }, { status }));
+    dashboard();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(status === 403 ? "unavailable" : "try again");
+    expect(screen.queryByText(/Welcome/)).toBeNull();
+    expect(mocks.http).toHaveBeenCalledOnce();
+    expect(mocks.replace).not.toHaveBeenCalled();
+  },
+);
+
+test("an account switch during the request cannot expose another user's data", async () => {
+  mocks.http
+    .mockResolvedValueOnce(Response.json({ token: "issued" }))
+    .mockResolvedValueOnce(Response.json({ data: { ...account, user: { ...user, id: "two" } } }));
+  dashboard();
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.queryByText(/Welcome/)).toBeNull();
+  expect(mocks.replace).not.toHaveBeenCalled();
+});
+
+test("server layouts validate role paths and wait for a definitive session before redirecting", async () => {
+  const layout = (role: string) =>
+    RoleLayout({ params: Promise.resolve({ role }), children: "Private" });
+  await expect(layout("unknown")).rejects.toThrow("Not found");
+  expect(mocks.server).not.toHaveBeenCalled();
+  const restored = Promise.withResolvers<unknown>();
+  mocks.server.mockReturnValueOnce(restored.promise);
+  const result = layout("customer");
+  restored.resolve({ status: "authenticated", role: "Customer", userId: "one" });
+  expect((await result).type).toBe(DashboardGuard);
+  mocks.server.mockResolvedValue({ status: "guest" });
+  await expect(layout("manager")).rejects.toThrow("/login?returnTo=%2Fdashboard%2Fmanager");
+  mocks.server.mockResolvedValue({ status: "authenticated", role: "Admin", userId: "two" });
+  await expect(layout("customer")).rejects.toThrow("/dashboard/admin");
+  await expect(DashboardIndex()).rejects.toThrow("/dashboard/admin");
+  mocks.server.mockResolvedValue({ status: "unavailable" });
+  render(await layout("customer"));
+  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(screen.queryByText("Private")).toBeNull();
+});

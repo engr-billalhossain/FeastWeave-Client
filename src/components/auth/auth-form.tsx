@@ -59,7 +59,7 @@ type Values = { email: string; password: string; name?: string; confirmPassword?
 export function AuthForm({ mode, returnTo, oauthError }: Props) {
   const creating = mode === "register";
   const router = useRouter();
-  const { viewer, pending, error: sessionError, refetch } = useViewer();
+  const { viewer, pending, refetching, error: sessionError, refetch } = useViewer();
   const [busy, setBusy] = useState<"email" | "google" | null>(null);
   const [message, setMessage] = useState(oauthError ? authError(oauthError) : null);
   const [emailAccepted, setEmailAccepted] = useState(false);
@@ -75,10 +75,10 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
   });
 
   useEffect(() => {
-    if (!role || busy === "email") return;
+    if (pending || refetching || !role || busy === "email") return;
     if (emailAccepted) toast.success(creating ? "Your account is ready." : "Welcome back.");
     router.replace(afterAuth(returnTo, role));
-  }, [role, busy, emailAccepted, creating, returnTo, router]);
+  }, [pending, refetching, role, busy, emailAccepted, creating, returnTo, router]);
 
   function fail(code?: string, status?: number) {
     const detail = authError(code, status);
