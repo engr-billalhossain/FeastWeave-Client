@@ -1,23 +1,23 @@
-import Link from "next/link";
-import { Utensils } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Catalogue } from "@/components/catalogue/catalogue";
 
 export const metadata = { title: "Catering Services | FeastWeave" };
 
-export default function PackagesPage() {
+export default async function PackagesPage({ searchParams }: PageProps<"/packages">) {
+  const params = await searchParams;
+  const q = typeof params.q === "string" ? params.q.trim().slice(0, 160) : "";
+  const categoryId = typeof params.categoryId === "string" ? params.categoryId : "";
+  const page = typeof params.page === "string" ? Number(params.page) : 1;
+
   return (
-    <section className="public-container flex flex-1 flex-col justify-center py-12 text-center">
-      <h1 className="editorial text-4xl sm:text-5xl">Catering Services</h1>
-      <EmptyState
-        icon={Utensils}
-        title="Menus coming soon"
-        description="We’re preparing our catalogue. Contact us to discuss your date, guest count, and menu preferences."
-      >
-        <Button asChild className="rounded-full">
-          <Link href="/contact">Contact us</Link>
-        </Button>
-      </EmptyState>
+    <section aria-labelledby="catalogue-title" className="public-container flex-1 py-14 sm:py-20">
+      <h1 id="catalogue-title" className="editorial text-4xl sm:text-5xl">
+        Catering Services
+      </h1>
+      <Catalogue
+        q={q}
+        categoryId={categoryId}
+        page={Number.isInteger(page) && page > 0 && page <= 1_000_000 ? page : 1}
+      />
     </section>
   );
 }

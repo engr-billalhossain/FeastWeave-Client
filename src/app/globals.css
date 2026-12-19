@@ -121,6 +121,10 @@
 }
 
 /* Leave room for the sticky public header on anchor jumps and keyboard focus. */
+html:has(#occasions) {
+  scroll-behavior: smooth;
+}
+
 html:has(#top) {
   scroll-padding-top: 5rem;
   @media (min-width: 64rem) {

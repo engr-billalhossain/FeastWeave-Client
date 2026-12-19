@@ -19,7 +19,23 @@ See the [authentication endpoints and configuration](../engineering/api-contract
 
 The email and phone links open the visitor’s mail and dialer apps. Facebook and LinkedIn use the supplied destinations. The [X logo](https://about.x.com/en/who-we-are/brand-toolkit) uses the [Font Awesome X icon](https://fontawesome.com/icons/x-twitter?f=brands&s=solid). The share link sends only the public site origin and the tagline to the post composer when opened. Newsletter controls are disabled until a delivery endpoint exists.
 
-Home and About use [wedding-table.webp](../../src/assets/wedding-table.webp), created with the built-in ImageGen tool and encoded as WebP. This is illustrative artwork for the site. Published packages should use the caterer’s own approved photographs.
+The [homepage photos](../../src/assets/home) are local WebP downloads under the [Unsplash License](https://unsplash.com/license). These photographs illustrate occasions, the catering process and the partner invitation. Package cards and detail pages use the caterer’s own cover when available, with a cloche icon for missing or failed images.
+
+| Homepage file | Photographer and source |
+| --- | --- |
+| `banquet.webp` | [Takashi Miyazaki](https://unsplash.com/photos/LZDdhaYd9Z4) |
+| `birthday.webp` | [Georg Krause](https://unsplash.com/photos/BkopNBlxkek) |
+| `chef.webp` | [Alfonso Betancourt](https://unsplash.com/photos/u3OOrE2jeHg) |
+| `corporate.webp` | [Filip Rankovic Grobgaard](https://unsplash.com/photos/CHXf0WF_cZk) |
+| `family.webp` | [Aurela Redenica](https://unsplash.com/photos/8mS6EwfkUyc) |
+| `feast.webp` | [LOLA AZIZADA](https://unsplash.com/photos/LxkWpGMEwlM) |
+| `garden.webp` | [elisadventure photographe](https://unsplash.com/photos/K95eh-aLHBA) |
+| `paneer.webp` | [Kalyani Akella](https://unsplash.com/photos/gml9g1kRQcM) |
+| `reception.webp` | [Jonathan Borba](https://unsplash.com/photos/-3I06f5rdL4) |
+| `service.webp` | [Peter Muniz](https://unsplash.com/photos/fRztG1Q96Sk) |
+| `wedding.webp` | [Joshua Manjgo](https://unsplash.com/photos/5RfyQ9urdx0) |
+
+About uses [wedding-table.webp](../../src/assets/wedding-table.webp), created with the built-in ImageGen tool and encoded as WebP.
 
 <details>
 <summary>Final image prompt</summary>

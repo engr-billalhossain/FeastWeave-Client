@@ -13,7 +13,7 @@ Use this guide with the [design system](design-system.md) and [feature requireme
 
 | ID | Screen and route | Content and interaction |
 | --- | --- | --- |
-| P01 | Home `/` | Pair an arched food image with a headline, Explore Catering Services and Become a Catering Partner. Follow with a trust strip, featured packages, five category tiles, four illustrated booking steps, assistant entry, benefits, approved testimonials and a partner invitation. Category links open filtered results. Partner links open Contact. |
+| P01 | Home `/` | Pair a full-width food gallery with Explore Catering Services and Become a Partner. Follow with up to five ranked categories, featured packages, four illustrated booking steps, benefits, approved testimonials and a partner invitation. Category links open filtered results. Without active categories, occasion suggestions open name searches. Partner links open Contact. Assistant entry is planned. |
 | P02 | Catering services `/packages` | Show the result count, name search, category, price bounds, price sort, Apply, Clear filters and pagination. Use the shared package card. Keep criteria visible while the next page loads. Offer Clear filters when no offers match. |
 | P03 | Package details `/packages/[id]` | Show a breadcrumb, photos, name, category, description, full menu with available item images, catering partner and additional information. Keep the minimum, rate, guest estimate and Book This Package together. Guests resume after sign-in. Unavailable offers link back to search. |
 | P04 | About `/about` | Pair the company story with event photography. Explain how customers and catering partners use the service and link to the catalogue. |

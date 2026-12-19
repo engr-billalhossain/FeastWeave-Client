@@ -1,0 +1,132 @@
+.hero {
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: #0a251e;
+  color: var(--ivory);
+}
+
+.scene,
+.scene::after {
+  position: absolute;
+  inset: 0;
+}
+
+.scene {
+  z-index: -1;
+  overflow: hidden;
+}
+
+.scene::after {
+  content: "";
+  inset-inline: -2px;
+  background:
+    linear-gradient(0deg, #071913ec, transparent 30%), linear-gradient(90deg, #081e18e8, #081e1860),
+    linear-gradient(0deg, #071913ab 12%, transparent);
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1;
+  padding-block: 7rem 3rem;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(2.15rem, 10.35vw, 4.8rem);
+  font-weight: 500;
+  letter-spacing: -0.044em;
+  line-height: 1.07;
+  margin-top: 1.4rem;
+}
+
+.control {
+  border-color: rgb(250 247 240 / 58%);
+  background: rgb(4 18 14 / 28%);
+  color: var(--ivory);
+}
+.control:hover {
+  background: var(--ivory);
+  color: var(--forest);
+}
+
+@media (min-width: 48rem) {
+  .hero {
+    min-height: clamp(34rem, min(46vw, 82svh), 44rem);
+  }
+  .scene {
+    left: 35%;
+    right: -12%;
+  }
+  .scene::after {
+    background:
+      linear-gradient(0deg, rgb(6 22 16 / 85%), transparent 25%),
+      linear-gradient(
+        90deg,
+        #0a251e 0%,
+        rgb(10 37 30 / 88%) 8%,
+        rgb(10 33 26 / 52%) 23%,
+        transparent 50%
+      );
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(0deg, rgb(6 22 16 / 85%), transparent 25%);
+  }
+  .copy {
+    padding-block: 3.5rem 1.75rem;
+  }
+  .title {
+    font-size: clamp(3.5rem, 6.1vw, 5.375rem);
+  }
+}
+@media (min-width: 48rem) and (max-width: 64rem) {
+  .scene {
+    left: 30%;
+    right: -20%;
+  }
+  .scene::after {
+    background:
+      linear-gradient(0deg, rgb(6 22 16 / 85%), transparent 25%),
+      linear-gradient(90deg, #0a251e, rgb(10 37 30 / 80%) 30%, transparent 78%);
+  }
+  .copy p {
+    max-width: 26rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  .hero {
+    min-height: 36rem;
+  }
+  .copy p {
+    max-width: 25rem;
+  }
+}
+@media (max-width: 34rem) {
+  .scene {
+    bottom: 38%;
+  }
+  .scene::after {
+    background:
+      linear-gradient(0deg, #0a251e, #0a251ef2 21%, #061810aa 55%, transparent 88%),
+      linear-gradient(90deg, #06181080, transparent 83%);
+  }
+  .copy {
+    padding: clamp(10rem, 47vw, 14rem) 0.35rem 2.25rem;
+  }
+  .title {
+    margin-top: 1rem;
+  }
+  .copy a {
+    width: 100%;
+    padding-inline: 0.75rem;
+    min-height: 3rem;
+  }
+}

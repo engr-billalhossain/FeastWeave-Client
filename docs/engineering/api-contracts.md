@@ -64,6 +64,14 @@ The dashboard requests a JWT with the same-origin session cookie, then sends onl
 
 ## Catalogue
 
+The homepage loads `GET /packages?featured=true&pageSize=3`, `GET /categories` and `GET /testimonials` independently. Visitors can retry a failed request without reloading the other sections. The [client schemas](../../src/lib/catalogue.ts) validate these responses and the detail view.
+
+Active categories are ordered by accepted bookings across all dates, then by category ID. Confirmed, Preparation, In Progress and Completed count toward the ordering. The API returns no booking records or counts with categories. The first five link to the catalogue by `categoryId`.
+
+Package lists and detail links require a published, unarchived offer, active category, authorized business and active manager. The `category` field contains `id` and `name`. The `cover` field holds an HTTPS URL or `null`. Details include the public business name and description, package images and embedded menu rows.
+
+Testimonials expose only `id`, `feedback` and `rating` for up to three recent, approved reviews with publication consent. Each review must match the customer and package of a completed, paid booking. Development profiles are excluded. The homepage omits the section for an empty list.
+
 | Method and path | Access | Input → result |
 | --- | --- | --- |
 | `GET /categories` | Public | Active category names, descriptions and icons or images. |
