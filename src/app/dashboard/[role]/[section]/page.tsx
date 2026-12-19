@@ -1,5 +1,11 @@
 import { notFound } from "next/navigation";
 import { DashboardSectionPage } from "@/components/dashboard/dashboard-section-page";
+import {
+  CustomerBookings,
+  CustomerPackages,
+  CustomerPayments,
+  CustomerProfile,
+} from "@/components/dashboard/customer-dashboard";
 import { dashboardSection } from "@/lib/dashboard-navigation";
 import { dashboardPaths } from "@/lib/navigation-session";
 
@@ -16,5 +22,17 @@ export default async function DashboardSection({
 
   const item = dashboardSection(role, section);
   if (!item) notFound();
+  if (role === "Customer") {
+    switch (section) {
+      case "bookings":
+        return <CustomerBookings />;
+      case "packages":
+        return <CustomerPackages />;
+      case "payments":
+        return <CustomerPayments />;
+      case "profile":
+        return <CustomerProfile />;
+    }
+  }
   return <DashboardSectionPage role={role} item={item} />;
 }

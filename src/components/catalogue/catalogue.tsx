@@ -61,7 +61,7 @@ export function CatalogueSkeleton() {
   );
 }
 
-export function Catalogue() {
+export function Catalogue({ basePath = "/packages" }: { basePath?: string } = {}) {
   const search = useSearchParams().toString();
   const filters = useMemo(() => readPackageFilters(new URLSearchParams(search)), [search]);
   if (!filters)
@@ -78,10 +78,10 @@ export function Catalogue() {
         </EmptyState>
       </div>
     );
-  return <Marketplace filters={filters} />;
+  return <Marketplace filters={filters} basePath={basePath} />;
 }
 
-function Marketplace({ filters }: { filters: MarketplaceFilters }) {
+function Marketplace({ filters, basePath }: { filters: MarketplaceFilters; basePath: string }) {
   const categories = useQuery(categoryQuery);
   const packages = useQuery(packageQuery(filters));
   const input = useRef<HTMLInputElement>(null);
@@ -105,7 +105,7 @@ function Marketplace({ filters }: { filters: MarketplaceFilters }) {
   function change(patch: Partial<MarketplaceFilters>, replace = false) {
     clearTimeout(timer.current);
     const search = input.current?.value.trim() || undefined;
-    const href = packagesHref({ ...filters, page: 1, q: search, ...patch });
+    const href = packagesHref({ ...filters, page: 1, q: search, ...patch }, basePath);
     if (href === window.location.pathname + window.location.search) return;
     // App Router synchronizes native history with useSearchParams. TanStack Query
     // can fetch the new page without an extra server component navigation.
@@ -117,7 +117,7 @@ function Marketplace({ filters }: { filters: MarketplaceFilters }) {
     clearTimeout(timer.current);
     if (input.current) input.current.value = "";
     setResetKey((key) => key + 1);
-    if (window.location.search) window.history.pushState(null, "", "/packages");
+    if (window.location.search) window.history.pushState(null, "", basePath);
   }
 
   function goToPage(page: number) {

@@ -47,7 +47,7 @@ Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) 
 
 Send JSON from the configured client origin for POST requests. Unknown fields, including role and activation settings, are rejected before reaching provider handlers. The profile creation hook assigns Customer for both providers. Cookies are HttpOnly, SameSite=Lax and secure in production. They persist for seven days by default and renew after a day of use. Responses use `private, no-store`. Expose only approved error messages to users.
 
-Express currently protects `GET /me`, the [package management routes](#package-management), `PATCH /notifications/:id/read` and the [admin category routes](#category-management). The other profile and media operations below are planned.
+Express protects `GET` and `PATCH /me`, the [package management routes](#package-management), customer-scoped booking and payment reads, `PATCH /notifications/:id/read` and the [admin category routes](#category-management). Media upload, business profile edits and payment checkout remain planned.
 
 The API checks an EdDSA signature against Better Auth’s public JWKS. The issuer is `BETTER_AUTH_URL` or, when unset, `CLIENT_ORIGIN`. The subject must identify the user who owns the unexpired session in `sid`. The API compares `authorizationVersion` with the current profile and reads the role and active state from that profile on every request. Missing credentials, expired tokens, revoked sessions and stale versions return 401. A disabled account, missing profile or disallowed role returns 403. A missing or out-of-scope resource returns 404.
 
@@ -55,8 +55,8 @@ The dashboard requests a JWT with the same-origin session cookie, then sends onl
 
 | Method and path | Access | Input → result |
 | --- | --- | --- |
-| `GET /me` | C, M, A | `user` with ID, name, email and image, plus `profileId`, `role`, `active`, `version` and an assigned manager’s business summary or null. |
-| `PATCH /me` | C, M own | Name, avatarId, phone, address → validated profile. Identity changes use the Better Auth service. No role or email override. |
+| `GET /me` | C, M, A | `user` with ID, name, email and image, plus `profileId`, `role`, `active`, `version`, phone and address, and an assigned manager’s business summary or null. |
+| `PATCH /me` | C, M own | Expected profile version plus name, phone and address → validated profile. Name updates use the Better Auth adapter. No role or email override. |
 | `PATCH /me/business` | M own | Name, description, phone, address, imageId → updated business. |
 | `POST /media` | C, M, A | File and purpose → 201 media ID, safe delivery URL and dimensions. C avatar only. M avatar, business, package or item. A moderation or category. Check ownership again on attachment. |
 | `GET /notifications` | Authenticated owner | Page and unread filter → own status events in newest-first order. |
@@ -124,7 +124,7 @@ Admins currently have read access. Planned admin operations include corrective e
 | Method and path | Access | Input → result |
 | --- | --- | --- |
 | `POST /bookings` | C | Valid event, package and revision plus creation key → 201 original terms and statuses. |
-| `GET /bookings` | C own, M assigned, A all | Page, search, eventDate, bookingStatus and paymentStatus. A can combine managerId and customer name. M can select the requests or events view. |
+| `GET /bookings` | C own, M assigned, A all | Page, search, eventDate, bookingStatus and paymentStatus. Customer search matches their own package name, event type or booking reference. A can combine managerId and customer name. M can select the requests or events view. |
 | `GET /bookings/:id` | C own, M assigned, A | Snapshot, event, authorized customer details, progress, payment summary, version and available actions. |
 | `POST /bookings/:id/cancel` | C own | Expected version, Pending only → Cancelled. |
 | `POST /bookings/:id/decision` | M assigned | Expected version and decision accept or reject → Confirmed or Rejected from Pending. |

@@ -166,6 +166,12 @@ test("URL criteria are validated, normalized and serialized deterministically", 
       "&minPriceMinor=10000&maxPriceMinor=50000&sort=priceAsc&page=3&pageSize=8",
   );
   expect(packagesHref(readPackageFilters(new URLSearchParams())!)).toBe("/packages");
+  expect(
+    packagesHref(
+      readPackageFilters(new URLSearchParams("q=Wedding"))!,
+      "/dashboard/customer/packages",
+    ),
+  ).toBe("/dashboard/customer/packages?q=Wedding");
   for (const bad of [
     "sort=cheap",
     "page=0",

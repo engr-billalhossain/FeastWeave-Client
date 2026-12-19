@@ -1,0 +1,110 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { CustomerBookingDetail } from "@/components/dashboard/customer-dashboard";
+import type { CustomerBooking } from "@/lib/customer-dashboard";
+
+const api = vi.hoisted(() => ({
+  booking: null as CustomerBooking | null,
+  cancel: vi.fn(),
+  checkout: vi.fn(),
+}));
+
+vi.mock("@/components/auth/dashboard-guard", () => ({
+  useDashboardAccount: () => ({
+    user: { id: "customer-1", name: "Ava Guest", email: "ava@example.test" },
+  }),
+}));
+
+vi.mock("@/lib/booking", async (original) => ({
+  ...(await original<typeof import("@/lib/booking")>()),
+  cancelBooking: api.cancel,
+}));
+
+vi.mock("@/lib/customer-dashboard", async (original) => {
+  const actual = await original<typeof import("@/lib/customer-dashboard")>();
+  return {
+    ...actual,
+    getCustomerBooking: async () => api.booking,
+    createCustomerCheckout: api.checkout,
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function makeBooking(overrides: Partial<CustomerBooking> = {}): CustomerBooking {
+  return {
+    id: "0123456789abcdef01234567",
+    reference: "FW-01234567",
+    version: 3,
+    bookingStatus: "Pending",
+    paymentStatus: "Pending",
+    eventDate: "2027-04-18",
+    guestCount: 20,
+    venue: "Dhaka Hall",
+    canPay: false,
+    actions: ["cancel"],
+    customerId: "customer-1",
+    snapshot: {
+      name: "Garden feast",
+      packageVersion: 1,
+      currency: "BDT",
+      unitPriceMinor: 50000,
+      totalMinor: 1000000,
+    },
+    ...overrides,
+  };
+}
+
+function mount() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CustomerBookingDetail bookingId="0123456789abcdef01234567" />
+    </QueryClientProvider>,
+  );
+}
+
+test.each([
+  ["Pending", true, false],
+  ["Confirmed", true, false],
+  ["Completed", false, false],
+  ["Completed", true, true],
+] as const)(
+  "payment CTA requires completed and eligible booking (%s, canPay=%s)",
+  async (status, canPay, visible) => {
+    api.booking = makeBooking({
+      bookingStatus: status,
+      canPay,
+      actions: canPay ? ["checkout", "retry"] : [],
+    });
+    mount();
+    if (visible) {
+      expect(await screen.findByRole("button", { name: /Pay full amount/ })).toBeTruthy();
+    } else {
+      await screen.findByText("Garden feast");
+      expect(screen.queryByRole("button", { name: /Pay full amount/ })).toBeNull();
+    }
+  },
+);
+
+test("only the owner's pending booking offers cancellation", async () => {
+  api.booking = makeBooking();
+  mount();
+  expect(await screen.findByRole("button", { name: "Cancel booking" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+  expect(await screen.findByText("Cancel this booking?")).toBeTruthy();
+  api.cancel.mockResolvedValue({});
+  fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
+  await waitFor(() => expect(api.cancel).toHaveBeenCalledWith("0123456789abcdef01234567", 3));
+});
+
+test("a pending booking returned with a different owner has no cancellation control", async () => {
+  api.booking = makeBooking({ customerId: "another-customer" });
+  mount();
+  expect(await screen.findByText("Booking not found")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
+});

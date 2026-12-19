@@ -41,11 +41,11 @@ export function readPackageFilters(params: Pick<URLSearchParams, "getAll">) {
   return parsed.data;
 }
 
-export function packagesHref(filters: PackageFilter) {
+export function packagesHref(filters: PackageFilter, basePath = "/packages") {
   const params = packageParams(filters);
   if (filters.page === 1) params.delete("page");
   if (filters.pageSize === 12) params.delete("pageSize");
-  return params.size ? "/packages?" + params : "/packages";
+  return params.size ? basePath + "?" + params : basePath;
 }
 
 // Parse the decimal digits directly so a price like 19.99 never rounds down a poisha.
