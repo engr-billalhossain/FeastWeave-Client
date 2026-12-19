@@ -4,7 +4,7 @@ The catalogue describes what customers can book today. Each booking preserves th
 
 Use the [business rules](../product/business-rules.md) for permitted state changes and the [API contracts](api-contracts.md) for request and response formats.
 
-The [Express server](https://github.com/engr-billalhossain/FeastWeave-Server/tree/main/src/db) owns the official MongoDB Node.js driver, a shared connection pool and all domain writes. Next.js calls Express. This storage layer provides repositories for bookings, reviews and payment attempts. Auth endpoints, provider verification, background workers and the corresponding application routes are still planned.
+The [Express server](https://github.com/engr-billalhossain/FeastWeave-Server/tree/main/src/db) owns the official MongoDB Node.js driver, a shared connection pool and all domain writes. Next.js calls Express. This storage layer provides repositories for bookings, reviews and payment attempts. [Better Auth](api-contracts.md#identity-and-profiles) shares the MongoDB connection. Payment verification, background workers and the corresponding application routes are still planned.
 
 ## Setup and verification
 
@@ -60,7 +60,7 @@ erDiagram
 
 ## Identity and catalogue
 
-The [Better Auth MongoDB adapter](https://better-auth.com/docs/adapters/mongo) owns its models, field types and indexes. When wiring auth, pass `mongodbAdapter(db, { client: db.client })` the same connected database with default BSON options. Setup and seed target only named domain collections. They never define or populate `user`, `session`, `account`, `verification`, `jwks` or plugin collections. Verify adapter indexes when enabling authentication.
+The [Better Auth MongoDB adapter](https://better-auth.com/docs/adapters/mongo) owns its models, field types and indexes. Express passes `mongodbAdapter(db, { client: db.client })` the same connected database with default BSON options. A user creation hook inserts a Customer profile once using `$setOnInsert`. Subsequent sign-ins read the current active profile by user ID. Setup and seed target only named domain collections. They never define or populate `user`, `session`, `account`, `verification`, `jwks` or plugin collections. Verify adapter indexes when enabling authentication.
 
 | Collection | Role and integrity rules | Indexes and access paths |
 | --- | --- | --- |

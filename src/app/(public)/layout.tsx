@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { PublicFooter } from "@/components/public/footer";
-import { PublicNavbar } from "@/components/public/navbar";
+import { SessionNavbar } from "@/components/auth/session-navbar";
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
@@ -11,7 +11,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <PublicNavbar />
+      <SessionNavbar />
       <main
         id="main"
         tabIndex={-1}

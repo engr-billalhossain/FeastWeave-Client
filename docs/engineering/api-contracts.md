@@ -33,7 +33,21 @@ Public `GET /api/v1/ready` returns the same uncached success body after a MongoD
 
 ## Identity and profiles
 
-Better Auth owns `/api/auth/*` and its own response format. Use its client for email signup, email sign-in, Google social signup/sign-in, verified profile and email changes, session retrieval and sign-out. Mount the adapter and JWT plugin on Express. Use [session-issued tokens and JWKS](https://better-auth.com/docs/plugins/jwt) at `GET /api/auth/token` and `GET /api/auth/jwks`. Refresh a token through an active session only. Reject privileged signup fields on both entry paths.
+Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) under `/api/auth`. The Next.js rewrite keeps browser requests same-origin. Configure `CLIENT_ORIGIN` and, if needed, `BETTER_AUTH_URL` with the exact public origin. Use HTTPS in production. In Google Cloud, register the Web application callback `http://localhost:3000/api/auth/callback/google` or its production HTTPS equivalent. Set both Google credentials on Express. See [Google provider configuration](https://better-auth.com/docs/authentication/google).
+
+| Endpoint under `/api/auth` | Contract |
+| --- | --- |
+| POST `/sign-up/email` | Name of 2–80 characters after trimming, normalized email and password of 8–128 characters. Creates the identity and starts a session. |
+| POST `/sign-in/email` | Email and password. Both email endpoints accept an optional boolean `rememberMe`. |
+| POST `/sign-in/social` | Google provider, same-origin `callbackURL` and `errorCallbackURL` for Login or Register. |
+| GET `/callback/google` | Better Auth verifies the flow and redirects to the approved destination. |
+| GET `/get-session` | Null or a display identity, session expiration and current profile role. Inactive and missing profiles cannot access the dashboard. |
+| POST `/sign-out` | Revoke the database session and expire its cookie. |
+| GET `/token`, GET `/jwks` | [JWT plugin](https://better-auth.com/docs/plugins/jwt) for a five-minute API token with session ID, authorization version, user subject and audience `feastweave-api`, plus public verification keys. |
+
+Send JSON from the configured client origin for POST requests. Unknown fields, including role and activation settings, are rejected before reaching provider handlers. The profile creation hook assigns Customer for both providers. Cookies are HttpOnly, SameSite=Lax and secure in production. They persist for seven days by default and renew after a day of use. Responses use `private, no-store`. Expose only approved error messages to users.
+
+The following profile and media operations are planned separately from the implemented auth routes.
 
 | Method and path | Access | Input → result |
 | --- | --- | --- |

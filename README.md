@@ -2,11 +2,11 @@
 
 FeastWeave connects event organizers with catering businesses. Customers compare menus and request service at a fixed price per guest. Managers confirm availability and record delivery. Administrators manage access, moderate the catalogue and investigate booking or payment issues.
 
-**Project status** — The public site includes Home, About Us and Contact. The catalogue and account entry pages explain what’s available while their services are being built. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns the MongoDB connection, schema and booking and payment repositories. The booking UI, authentication and gateway integration are planned.
+**Project status** — The public site includes Home, About Us and Contact. Login, registration, session-aware navigation and role-specific dashboard entry pages use Better Auth. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns the MongoDB connection, schema and booking and payment repositories. The full catalogue, booking UI, dashboard modules and payment gateway integration are planned.
 
 ## Local development
 
-Use npm with Node.js 22.22.2+ on the 22.x line, 24.15+ on the 24.x line, or 26+. Run these commands in this repository and in the separate FeastWeave Server repository, using a terminal for each.
+Use npm with Node.js 22.22.2+ on the 22.x line, 24.15+ on the 24.x line, or 26+. Run the commands below in the client. In a separate terminal, install the dependencies in **FeastWeave Server** with `npm ci` and run `npm run dev:local` for a persistent local MongoDB replica set. To use a configured database, follow the [server setup](https://github.com/engr-billalhossain/FeastWeave-Server#authentication) and use `npm run dev` there.
 
 ```sh
 npm ci
@@ -15,23 +15,25 @@ npm run dev
 
 Open [FeastWeave](http://localhost:3000) to browse the [public layout](docs/design/public-layout.md). Use the [navigation preview](http://localhost:3000/dev/navigation) to try guest, loading and role-specific menus without a real account. This preview is available only during development.
 
+Try [Register](http://localhost:3000/register) and [Login](http://localhost:3000/login) using the configured hostname. Email/password works with `dev:local`. For Google authentication, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Express and configure [the Google callback](docs/engineering/api-contracts.md#identity-and-profiles). Keep all authentication secrets on the server.
+
 On the [service health page](http://localhost:3000/health), **API online** confirms that the browser received a valid response from [the health endpoint](http://localhost:5000/api/v1/health). Use **Check now** for another sample. The chart keeps up to 12 successful checks in memory. If the server is stopped, the page still loads and offers a retry.
 
 Explore the [development component library](http://localhost:3000/dev/design-system) to try the [FeastWeave design system](docs/design/design-system.md) and copy React examples. It runs without the API and returns a 404 in production.
 
-To change the API address, set `NEXT_PUBLIC_API_URL` in `.env` at the client repository root. Include `/api/v1` in the URL. Git ignores this local file. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code.
+To change the API address, set `NEXT_PUBLIC_API_URL` in `.env` at the client repository root. Include `/api/v1` in the URL. Git ignores this local file. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code. The client proxies `/api/auth/*` to the origin of `NEXT_PUBLIC_API_URL`. When the public API is behind a proxy, set the server-only `API_INTERNAL_ORIGIN` to the Express origin before building and running Next.js. Avoid pointing the rewrite back to Next.js.
 
 For [MongoDB setup and development data](docs/engineering/data-model.md#setup-and-verification), run the database commands in **FeastWeave Server**. Keep `MONGODB_URI` and `MONGODB_DB` in the server environment. The [readiness endpoint](http://localhost:5000/api/v1/ready) checks database connectivity. The health panel can still run with an unconfigured development API.
 
-| Command                                   | Purpose                                          |
-| ----------------------------------------- | ------------------------------------------------ |
-| `npm run dev`                             | Start Next.js with Turbopack                     |
-| `npm run build`                           | Create a production build                        |
-| `npm start`                               | Serve the production build                       |
-| `npm test`                                | Test public navigation, health and UI components |
-| `npm run typecheck`                       | Generate route types and run TypeScript          |
-| `npm run lint`                            | Check TypeScript, Next.js and React Hooks rules  |
-| `npm run format` / `npm run format:check` | Apply or check Prettier formatting               |
+| Command                                   | Purpose                                         |
+| ----------------------------------------- | ----------------------------------------------- |
+| `npm run dev`                             | Start Next.js with Turbopack                    |
+| `npm run build`                           | Create a production build                       |
+| `npm start`                               | Serve the production build                      |
+| `npm test`                                | Test auth, navigation, health and UI components |
+| `npm run typecheck`                       | Generate route types and run TypeScript         |
+| `npm run lint`                            | Check TypeScript, Next.js and React Hooks rules |
+| `npm run format` / `npm run format:check` | Apply or check Prettier formatting              |
 
 ## Client structure
 

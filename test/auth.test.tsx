@@ -1,0 +1,132 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, test, vi, expect } from "vitest";
+import { toast } from "sonner";
+import { AuthForm } from "@/components/auth/auth-form";
+import { afterAuth, authPath, safeReturnPath } from "@/lib/auth";
+
+const auth = vi.hoisted(() => ({
+  signup: vi.fn(),
+  login: vi.fn(),
+  google: vi.fn(),
+  refetch: vi.fn(),
+  replace: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: auth.replace }) }));
+vi.mock("@/lib/auth-client", () => ({
+  useViewer: () => ({ viewer: null, pending: false, error: null, refetch: auth.refetch }),
+  authClient: {
+    signIn: { email: auth.login, social: auth.google },
+    signUp: { email: auth.signup },
+  },
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+beforeEach(() => vi.resetAllMocks());
+afterEach(cleanup);
+
+test("only local permitted destinations survive login and account switching", () => {
+  for (const path of [
+    "https://other.example",
+    "//other.example",
+    "/\\other.example",
+    "/dashboard/Customer/..",
+    "/login",
+    "/api/auth/sign-out",
+    "/packages/%2e%2e",
+    "/%2Fhost",
+    "/contact\n//other.example",
+    "javascript:alert(1)",
+    ["/", "/packages"],
+  ]) {
+    expect(safeReturnPath(path)).toBeUndefined();
+  }
+  expect(afterAuth("/dashboard/manager", "Customer")).toBe("/dashboard/customer");
+  expect(afterAuth("/book/one", "Admin")).toBe("/dashboard/admin");
+  expect(afterAuth("/dashboard/manager/events", "Manager")).toBe("/dashboard/manager/events");
+  expect(afterAuth("/book/one", "Customer")).toBe("/book/one");
+  expect(afterAuth("/packages?q=rice%20dish#results", "Customer")).toBe(
+    "/packages?q=rice%20dish#results",
+  );
+  expect(authPath("/register", "/about")).toBe("/register?returnTo=%2Fabout");
+});
+
+function enter(field: string, value: string) {
+  const input = document.querySelector(`input[name="${field}"]`)!;
+  fireEvent.change(input, { target: { value } });
+}
+
+test("registration validates the confirmation and only sends normalized identity fields", async () => {
+  auth.signup.mockResolvedValue({ error: null });
+  render(<AuthForm mode="register" returnTo="/packages" />);
+  const submit = screen.getByRole("button", { name: "Create account" });
+  enter("name", "   Mira Hasan ");
+  enter("email", "MIRA@example.test");
+  enter("password", "a long password");
+  enter("confirmPassword", "different");
+  fireEvent.click(submit);
+  expect(await screen.findByText("Passwords don’t match.")).toBeTruthy();
+  expect(auth.signup).not.toHaveBeenCalled();
+  enter("confirmPassword", "a long password");
+  fireEvent.click(submit);
+  await waitFor(() => expect(auth.refetch).toHaveBeenCalledOnce());
+  expect(auth.signup).toHaveBeenCalledWith({
+    email: "mira@example.test",
+    name: "Mira Hasan",
+    password: "a long password",
+  });
+  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(
+    "/login?returnTo=%2Fpackages",
+  );
+});
+
+test("a successful login without a readable session offers a retry and never announces success", async () => {
+  auth.login.mockResolvedValue({ error: null });
+  render(<AuthForm mode="login" />);
+  enter("email", "mira@example.test");
+  enter("password", "a long password");
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("cookies");
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(auth.replace).not.toHaveBeenCalled();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign in" }).disabled).toBe(false);
+});
+
+test("password visibility, pending buttons and safe failure feedback", async () => {
+  const pending = Promise.withResolvers<{
+    error: { code: string; status: number; message: string };
+  }>();
+  auth.login.mockReturnValue(pending.promise);
+  render(<AuthForm mode="login" />);
+  enter("email", "mira@example.test");
+  enter("password", "wrong value");
+  fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+  expect(document.querySelector('input[name="password"]')?.getAttribute("type")).toBe("text");
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await waitFor(() => expect(auth.login).toHaveBeenCalledOnce());
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Continue with Google" }).disabled,
+  ).toBe(true);
+  pending.resolve({
+    error: {
+      code: "INVALID_EMAIL_OR_PASSWORD",
+      status: 401,
+      message: "Do not show internal error",
+    },
+  });
+  expect((await screen.findByRole("alert")).textContent).toContain("incorrect");
+  expect(screen.queryByText(/Do not show/)).toBeNull();
+  expect(auth.replace).not.toHaveBeenCalled();
+});
+
+test("Google uses same-origin callbacks and cancellation leaves a retry available", async () => {
+  auth.google.mockResolvedValue({ error: { code: "GOOGLE_UNAVAILABLE", status: 503 } });
+  render(<AuthForm mode="register" oauthError="access_denied" returnTo="/contact#partners" />);
+  expect(screen.getByRole("alert").textContent).toContain("cancelled");
+  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("use email"));
+  const url = window.location.origin + "/register?returnTo=%2Fcontact%23partners";
+  expect(auth.google).toHaveBeenCalledWith({
+    provider: "google",
+    callbackURL: url,
+    errorCallbackURL: url,
+  });
+});

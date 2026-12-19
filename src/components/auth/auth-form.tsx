@@ -1,0 +1,241 @@
+"use client";
+
+import { useEffect, useState, type ComponentProps } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { afterAuth, authError, authPath, loginSchema, registerSchema } from "@/lib/auth";
+import { authClient, useViewer } from "@/lib/auth-client";
+
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
+      <path
+        fill="#4285f4"
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09Z"
+      />
+      <path
+        fill="#34a853"
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"
+      />
+      <path fill="#fbbc05" d="M5.84 14.1a6.65 6.65 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88Z" />
+      <path
+        fill="#ea4335"
+        d="M12 5.38c1.62 0 3.06.56 4.2 1.64l3.14-3.14A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.82 6.06L5.84 9.9C6.71 7.3 9.14 5.38 12 5.38Z"
+      />
+    </svg>
+  );
+}
+
+function PasswordInput(props: ComponentProps<typeof Input>) {
+  const [visible, setVisible] = useState(false);
+  const Icon = visible ? EyeOff : Eye;
+  const label = props.name === "confirmPassword" ? "password confirmation" : "password";
+  return (
+    <div className="relative">
+      <Input {...props} type={visible ? "text" : "password"} className="min-h-12 pr-12" />
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label={`${visible ? "Hide" : "Show"} ${label}`}
+        onClick={() => setVisible(!visible)}
+        className="absolute top-1/2 right-0.5 -translate-y-1/2 text-muted-foreground"
+      >
+        <Icon aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+type Props = { mode: "login" | "register"; returnTo?: string; oauthError?: string };
+type Values = { email: string; password: string; name?: string; confirmPassword?: string };
+
+export function AuthForm({ mode, returnTo, oauthError }: Props) {
+  const creating = mode === "register";
+  const router = useRouter();
+  const { viewer, pending, error: sessionError, refetch } = useViewer();
+  const [busy, setBusy] = useState<"email" | "google" | null>(null);
+  const [message, setMessage] = useState(oauthError ? authError(oauthError) : null);
+  const [emailAccepted, setEmailAccepted] = useState(false);
+  const role = viewer?.role;
+  const locked = Boolean(busy || role || pending);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<Values>({
+    resolver: zodResolver(creating ? registerSchema : loginSchema),
+    mode: "onSubmit",
+  });
+
+  useEffect(() => {
+    if (!role || busy === "email") return;
+    if (emailAccepted) toast.success(creating ? "Your account is ready." : "Welcome back.");
+    router.replace(afterAuth(returnTo, role));
+  }, [role, busy, emailAccepted, creating, returnTo, router]);
+
+  function fail(code?: string, status?: number) {
+    const detail = authError(code, status);
+    setMessage(detail);
+    setBusy(null);
+    toast.error(detail);
+  }
+
+  async function google() {
+    if (locked) return;
+    setBusy("google");
+    setMessage(null);
+    setEmailAccepted(false);
+    const callbackURL =
+      window.location.origin + authPath(creating ? "/register" : "/login", returnTo);
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL,
+        errorCallbackURL: callbackURL,
+      });
+      if (error) fail(error.code, error.status);
+    } catch {
+      fail();
+    }
+  }
+
+  const submit = handleSubmit(async ({ name, email, password }) => {
+    if (locked) return;
+    setBusy("email");
+    setMessage(null);
+    setEmailAccepted(false);
+    try {
+      const { error } = creating
+        ? await authClient.signUp.email({ name: name!, email, password })
+        : await authClient.signIn.email({ email, password, rememberMe: true });
+      if (error) return fail(error.code, error.status);
+      await refetch();
+      setEmailAccepted(true);
+      setBusy(null);
+    } catch {
+      fail();
+    }
+  });
+
+  // A completed request alone does not mean the browser kept the session cookie.
+  const unconfirmed = emailAccepted && !pending && !role;
+  const feedback =
+    message ??
+    (sessionError?.status === 403
+      ? authError("ACCOUNT_UNAVAILABLE")
+      : unconfirmed
+        ? "We couldn’t confirm your session. Check that cookies are enabled and sign in again."
+        : null);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="mt-6 min-h-12 w-full gap-3 border-input"
+        onClick={google}
+        loading={busy === "google"}
+        disabled={locked}
+      >
+        {busy !== "google" && <GoogleMark />}
+        {busy === "google" ? "Opening Google…" : "Continue with Google"}
+      </Button>
+      <div className="my-5 flex items-center gap-4 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+        or {creating ? "register" : "sign in"} with email
+      </div>
+      <form
+        method="post"
+        onSubmit={submit}
+        className="grid min-w-0 gap-4"
+        aria-busy={!!busy}
+        noValidate
+      >
+        {creating && (
+          <Field label="Full name" error={errors.name?.message}>
+            <Input
+              {...register("name")}
+              className="min-h-12"
+              autoComplete="name"
+              placeholder="Your full name"
+              required
+              maxLength={80}
+            />
+          </Field>
+        )}
+        <Field label="Email address" error={errors.email?.message}>
+          <Input
+            {...register("email")}
+            className="min-h-12"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            required
+            maxLength={254}
+          />
+        </Field>
+        <div className={creating ? "grid min-w-0 items-start gap-4 sm:grid-cols-2" : "min-w-0"}>
+          <Field label="Password" error={errors.password?.message}>
+            <PasswordInput
+              {...register("password")}
+              required
+              autoComplete={creating ? "new-password" : "current-password"}
+              placeholder={creating ? "At least 8 characters" : "Enter your password"}
+            />
+          </Field>
+          {creating && (
+            <Field label="Confirm password" error={errors.confirmPassword?.message}>
+              <PasswordInput
+                {...register("confirmPassword")}
+                required
+                autoComplete="new-password"
+                placeholder="Repeat password"
+              />
+            </Field>
+          )}
+        </div>
+        {feedback && (
+          <p
+            role="alert"
+            className="rounded-lg bg-danger-surface px-4 py-3 text-sm text-destructive"
+          >
+            {feedback}
+          </p>
+        )}
+        <Button
+          type="submit"
+          className="mt-1 min-h-12 w-full gap-3 rounded-full"
+          loading={busy === "email" || pending || !!role}
+          disabled={locked}
+        >
+          {role
+            ? "Opening your account…"
+            : busy === "email"
+              ? creating
+                ? "Creating account…"
+                : "Signing in…"
+              : pending
+                ? "Checking session…"
+                : creating
+                  ? "Create account"
+                  : "Sign in"}
+          {!locked && <ArrowRight aria-hidden="true" />}
+        </Button>
+      </form>
+      <p className="mt-4 text-center text-sm text-muted-foreground">
+        {creating ? "Already have an account?" : "New to FeastWeave?"}{" "}
+        <Link
+          className="inline-flex min-h-11 items-center rounded-sm font-semibold text-forest underline underline-offset-4 hover:text-gold"
+          href={authPath(creating ? "/login" : "/register", returnTo)}
+        >
+          {creating ? "Sign in" : "Create an account"}
+        </Link>
+      </p>
+    </>
+  );
+}

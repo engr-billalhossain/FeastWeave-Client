@@ -23,7 +23,7 @@ export type NavigationSession =
 
 export const guest: NavigationSession = { status: "guest" };
 
-// Adapt Better Auth's useSession() and the API's resolved /me role at the
+// Adapt Better Auth's useSession() and the API's live profile role at the
 // client boundary. Only display fields reach the header. The API owns access.
 export function navigationSession(
   session: { isPending: boolean; data: { user: Identity } | null },
