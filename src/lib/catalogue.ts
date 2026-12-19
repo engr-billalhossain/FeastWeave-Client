@@ -31,6 +31,9 @@ const card = z.object({
 });
 const details = card.extend({
   business: z.object({ name: text, description: text }),
+  // Newer catalogue responses expose every package photo. Keep the field
+  // permissive so one bad URL cannot hide an otherwise usable menu.
+  images: z.array(z.string()).nullish(),
   menu: z
     .array(z.object({ id, name: text, description: text, foodCategory: text, image: photo }))
     .min(1),
@@ -47,10 +50,21 @@ const page = z.object({
 });
 const testimonial = z.object({ id, feedback: text, rating: z.int().min(1).max(5) });
 export type PackageSummary = z.infer<typeof card>;
+export type PackagePage = z.infer<typeof page>;
 export type PackageDetails = z.infer<typeof details>;
+export type MenuItem = PackageDetails["menu"][number];
+export type PublicCategory = z.infer<typeof publicCategory>;
+
+// Booking and authentication links must use the same identifier shape the API accepts.
+export function isValidPackageId(value: string) {
+  return id.safeParse(value).success;
+}
 export type PackageFilter = {
   categoryId?: string;
   q?: string;
+  minPriceMinor?: number;
+  maxPriceMinor?: number;
+  sort?: "priceAsc" | "priceDesc";
   page?: number;
   featured?: boolean;
   pageSize?: number;
@@ -77,11 +91,16 @@ async function request(path: string, signal: AbortSignal) {
 
 const defaults = { retry: false, staleTime: 30_000 } as const;
 
-export function packageQuery(filters: PackageFilter) {
+export function packageParams(filters: PackageFilter) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== "") params.set(key, String(value));
   }
+  return params;
+}
+
+export function packageQuery(filters: PackageFilter) {
+  const params = packageParams(filters);
   return queryOptions({
     ...defaults,
     queryKey: ["packages", filters],

@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
+  experimental: {
+    // Required for unauthorized() and its /unauthorized fallback UI.
+    authInterrupts: true,
+  },
   async rewrites() {
     // Keep browser cookies on the public host. Express owns every auth route.
     const origin = new URL(

@@ -17,12 +17,12 @@ Use this guide with the [design system](design-system.md) and [feature requireme
 | P02 | Catering services `/packages` | Show the result count, name search, category, price bounds, price sort, Apply, Clear filters and pagination. Use the shared package card. Keep criteria visible while the next page loads. Offer Clear filters when no offers match. |
 | P03 | Package details `/packages/[id]` | Show a breadcrumb, photos, name, category, description, full menu with available item images, catering partner and additional information. Keep the minimum, rate, guest estimate and Book This Package together. Guests resume after sign-in. Unavailable offers link back to search. |
 | P04 | About `/about` | Pair the company story with event photography. Explain how customers and catering partners use the service and link to the catalogue. |
-| P05 | Contact `/contact` | Show support details and a partner enquiry option. If a form is connected, collect name, email, topic and message. Acknowledge delivery only after the service confirms it. |
+| P05 | Contact `/contact` | Show support details and a partner enquiry option. The validated form collects name, email, topic and message and prepares a draft in the visitor's email app. It states that nothing has been delivered until the visitor sends that email; a delivery confirmation would require a real service. |
 | P06 | Login `/login` | Pair brand artwork with email, password, Google sign-in and a registration link. Preserve the destination on failure. Fall back to the user's dashboard on success. |
 | P07 | Register `/register` | Offer Google or name, email, password and profile details. Show field errors and upload progress. All accounts start as Customer. |
 | P08 | Request service `/book/[id]` | Require a Customer session. Show event type, date, guests, contact, location and instructions alongside the menu and estimated total. Check the minimum and date. If the offer changed, show updated terms for review. On success, show the Pending booking reference and fixed total. |
-| P09 | Missing page | Use the Next.js missing-page view for unknown routes. Include a 404 message and Return Home. |
-| P10 | Access denied `/unauthorized` | Explain the access restriction and offer Home or the user's dashboard. Keep private record details hidden. |
+| P09 | Missing page | Use the custom 404 view for unknown routes and `notFound()` calls. Include a 404 message, Return Home and other useful destinations. |
+| P10 | Access denied `/unauthorized` | Explain the access restriction and offer sign-in, Home or support. Keep private record details hidden. A direct visit uses `unauthorized()`, so the response carries a 401 status and `noindex`. |
 
 ## Customer workspace
 

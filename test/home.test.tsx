@@ -15,7 +15,18 @@ vi.mock("next/image", () => ({
     <img alt={alt} src={src} onError={onError} />
   ),
 }));
-vi.mock("next/form", () => ({ default: "form" }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams("categoryId=672400000000000000000001"),
+}));
+vi.mock("@/lib/auth-client", () => ({
+  useViewer: () => ({
+    viewer: null,
+    pending: false,
+    refetching: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}));
 
 const category = { id: "cat-1", name: "Banquet" };
 const offer = {
@@ -178,18 +189,17 @@ test("testimonials come only from the public projection and can recover after an
 });
 
 test("category destinations apply the selected filter and preserve an empty result", async () => {
+  const selected = { ...category, id: "672400000000000000000001" };
   request.mockImplementation(async (url) =>
-    String(url).includes("/categories") ? body([category]) : page([]),
+    String(url).includes("/categories") ? body([selected]) : page([]),
   );
-  mount(<Catalogue categoryId="cat-1" page={1} q="" />);
+  mount(<Catalogue />);
   expect(await screen.findByText("No matching menus")).toBeTruthy();
-  expect(screen.getByRole<HTMLSelectElement>("combobox").value).toBe("cat-1");
-  expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe(
-    "/packages",
-  );
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Banquet" }).checked).toBe(true);
+  expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
   expect(
     request.mock.calls.some(
-      ([url]) => new URL(String(url)).searchParams.get("categoryId") === category.id,
+      ([url]) => new URL(String(url)).searchParams.get("categoryId") === selected.id,
     ),
   ).toBe(true);
 });
