@@ -6,6 +6,12 @@ const text = z.string().trim().min(1);
 const id = z.string().regex(/^[\w-]+$/);
 const photo = z.url({ protocol: /^https$/ }).nullable();
 const category = z.object({ id, name: text });
+export const categorySchema = category.extend({
+  slug: text,
+  description: text,
+  icon: text.nullable(),
+  image: photo,
+});
 const card = z.object({
   id,
   name: text,
@@ -92,7 +98,7 @@ export const categoryQuery = queryOptions({
   ...defaults,
   queryKey: ["categories"],
   queryFn: async ({ signal }) =>
-    z.object({ data: z.array(category) }).parse(await request("/categories", signal)).data,
+    z.object({ data: z.array(categorySchema) }).parse(await request("/categories", signal)).data,
 });
 
 export const testimonialQuery = queryOptions({
