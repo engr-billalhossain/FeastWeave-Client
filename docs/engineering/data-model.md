@@ -103,6 +103,8 @@ Snapshot immutability is enforced by the repository. No update accepts replaceme
 | `reviews` | Booking, customer, package, integer rating 1–5, feedback and publication consent | Unique bookingId. Publication + descending creation time globally and by package. The owning customer can add one review after completed, paid service. New reviews are private. Publication requires consent |
 | `notifications` | Recipient, event key, booking, type, summary, creation and read time | Unique recipientId + eventKey. Recipient + descending creation time with and without readAt. A null readAt marks unread |
 | `auditLogs` | Actor or service, action, resource type and ID, outcome, reason, request ID and time | Resource + descending time, actor + descending time, request ID. Use insert-only data privileges for the API on this collection |
+| `bookingIssues` | Booking, reporting Admin, type, reason, disposition, notes and append-only case history with actor and time | Booking + descending creation time. Status + descending creation time. Updates are versioned and audited transactionally |
+| `adminGuards` | Singleton version used to serialize administrator role/access changes | Shared write lock; stored in a separate domain collection and updated inside the administrator mutation transaction |
 
 The application keeps attempts separate so retries cannot replace a failure or inflate revenue. MongoDB [partial unique indexes](https://www.mongodb.com/docs/manual/core/index-partial/) enforce two limits independently across all server instances.
 
@@ -111,7 +113,7 @@ The application keeps attempts separate so retries cannot replace a failure or i
 | `one_open_attempt` | `open: true` | Reserved and held attempts block competing checkouts until independent verification closes them |
 | `one_lifetime_settlement` | `everSettled: true` | The first settlement owns this key permanently, including after a full refund |
 
-Future modules may add a `gatewayEvents` inbox keyed by provider and evidence digest, an `outbox` keyed by event, recipient and channel, booking-linked `issues` and an optional `wishlist`. The current schema creates none of these. Reconciliation and delivery workers remain separate work.
+Future modules may add a `gatewayEvents` inbox keyed by provider and evidence digest, an `outbox` keyed by event and recipient, and an optional `wishlist`. Reconciliation and delivery workers remain separate work.
 
 ## Atomic writes and recovery
 
@@ -125,14 +127,18 @@ Future modules may add a `gatewayEvents` inbox keyed by provider and evidence di
 
 ## Analytics
 
-Apply the requester scope before any grouping or joining. Apply the same scope to each branch of a multi-collection operation.
+The [analytics endpoints](api-contracts.md#dashboard-analytics) read one MongoDB snapshot so a concurrent checkout cannot appear as both received and outstanding. Each pipeline starts with the authenticated customer or manager profile ID. Only Admin may omit the owner predicate. Current profile and non-archived package counts describe inventory today, independent of the activity filter.
 
-| Question | Proposed pipeline |
+Reporting uses a half-open interval from midnight on the first selected date through, but excluding, midnight after the last selected date. MongoDB resolves calendar days with `$dateFromString` and `$dateAdd` and groups months with `$dateToString`, all in `Asia/Dhaka`. For example, February 2026 starts at `2026-01-31T18:00:00Z` and ends at `2026-02-28T18:00:00Z` exclusive.
+
+**Refund treatment.** An ever-settled payment remains a successful transaction and contributes gross revenue on `verifiedAt`. The unique `one_lifetime_settlement` index enforces one such transaction per booking. A full refund contributes to reversals on `refundedAt`. Net subtracts that amount once, even when the original payment was outside the interval. For a BDT 8,000 February payment reversed in March, February records BDT 8,000 gross and net. March records zero gross, BDT 8,000 refunded and negative BDT 8,000 net. A refund never creates an outstanding balance. MongoDB sums integer minor units as Decimal128 and returns exact integer strings for aggregate monetary fields.
+
+| Question | Pipeline |
 | --- | --- |
-| Booking counts and distribution | Match owner or platform and period. Group by manager and state. Fill missing states with zero. Return recent records separately in descending creation order. |
+| Booking counts and distribution | Match owner and creation date. Use facets for counts by local month, current state and, for Admin, manager. Fill missing states with zero. Return recent records separately in descending creation order. |
 | Monthly revenue and successful payments | Select ever-settled attempts, group by local month of verifiedAt, sum original amounts and count distinct booking IDs. Group reversals separately by refundedAt. |
-| Outstanding balance | Match Completed with Pending or Failed on bookings. Count and sum snapshot totals. Include bookings without attempts. |
-| Popular packages | Match accepted stages, group by immutable package ID, count bookings, sort by count descending then ID, limit. Use snapshot labels for archived offers. |
+| Outstanding balance | Within that creation cohort, match Completed with Pending or Failed on bookings. Count and sum snapshot totals. Include bookings without attempts. |
+| Popular packages | Match accepted stages, group by immutable package ID, count bookings, sort by count descending then ID, limit to five. Use snapshot labels for archived offers. |
 | Admin overview | Group profiles by role, count non-archived packages, combine booking counts, completed events and receipts. Never multiply amounts by joining all retry attempts to every booking. |
 
 ## Data stewardship

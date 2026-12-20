@@ -5,6 +5,7 @@ import RoleLayout from "@/app/dashboard/[role]/layout";
 import DashboardSection from "@/app/dashboard/[role]/[section]/page";
 import DashboardIndex from "@/app/dashboard/page";
 import { DashboardGuard } from "@/components/auth/dashboard-guard";
+import { AnalyticsDashboard } from "@/components/dashboard/analytics-dashboard";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { ManagerPackages } from "@/components/dashboard/manager-packages";
 import {
@@ -246,6 +247,14 @@ test("dashboard sections resolve only for the role that owns the navigation item
     params: Promise.resolve({ role: "manager", section: "packages" }),
   });
   expect(packages.type).toBe(ManagerPackages);
+  const analytics = await DashboardSection({
+    params: Promise.resolve({ role: "admin", section: "analytics" }),
+  });
+  expect(analytics.type).toBe(AnalyticsDashboard);
+  expect(analytics.props.detailed).toBe(true);
+  await expect(
+    DashboardSection({ params: Promise.resolve({ role: "manager", section: "analytics" }) }),
+  ).rejects.toThrow("Not found");
   await expect(
     DashboardSection({ params: Promise.resolve({ role: "manager", section: "menu" }) }),
   ).rejects.toThrow("Not found");

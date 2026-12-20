@@ -21,13 +21,19 @@ Try [Register](http://localhost:3000/register) and [Login](http://localhost:3000
 
 Open [Dashboard](http://localhost:3000/dashboard) to enter the workspace for the current role. Next.js checks the session with Express. The browser waits for Better Auth to finish restoring the session, obtains a short-lived JWT and checks [`GET /api/v1/me`](docs/engineering/api-contracts.md#identity-and-profiles) before rendering private content. A failed network check offers a retry. The browser keeps the JWT only for that request.
 
-Admins can open [Manage categories](http://localhost:3000/dashboard/admin/categories) to choose an icon or attach an existing media ID, change visibility and review package counts. Hiding a category also hides its packages from public search. The homepage shows the top five active categories. For an existing database, run `npm run db:setup` in FeastWeave Server before starting the updated API. The `dev:local` command runs setup automatically. See the [category API](docs/engineering/api-contracts.md#category-management) for field and version rules.
+Admins can open the [Admin dashboard](http://localhost:3000/dashboard/admin) to review platform activity, manage managers and customers, moderate packages, maintain categories, inspect bookings and investigate issues, and monitor transactions. Privileged changes require an audit reason; payment status remains read-only and provider-verified. For an existing database, run `npm run db:setup` in FeastWeave Server before starting the updated API. The `dev:local` command runs setup automatically. See the [admin API](docs/engineering/api-contracts.md#administration-and-reporting) and [category API](docs/engineering/api-contracts.md#category-management) contracts.
 
 On the [service health page](http://localhost:3000/health), **API online** confirms that the browser received a valid response from [the health endpoint](http://localhost:5000/api/v1/health). Use **Check now** for another sample. The chart keeps up to 12 successful checks in memory. If the server is stopped, the page still loads and offers a retry.
 
 Explore the [development component library](http://localhost:3000/dev/design-system) to try the [FeastWeave design system](docs/design/design-system.md) and copy React examples. It runs without the API and returns a 404 in production.
 
 To change the API address, set `NEXT_PUBLIC_API_URL` in `.env` at the client repository root. Include `/api/v1` in the URL. Git ignores this local file. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code. The client proxies `/api/auth/*` to the origin of `NEXT_PUBLIC_API_URL`. When the public API is behind a proxy, set the server-only `API_INTERNAL_ORIGIN` to the Express origin before building and running Next.js. Avoid pointing the rewrite back to Next.js.
+
+### Dashboard analytics
+
+Open your [dashboard](http://localhost:3000/dashboard) to see personal, business or platform activity. The [Admin analytics view](http://localhost:3000/dashboard/admin/analytics) opens the monthly table alongside the charts. Select this month, this year or a custom date range. Booking counts and outstanding balances use the request date. Verified payments and refunds use their own dates in Asia/Dhaka. Current account and package counts stay visible across periods.
+
+Refunded payments remain in gross revenue and successful transaction counts. A refund reduces net in its reversal month. See the [API contract](docs/engineering/api-contracts.md#dashboard-analytics) for the reporting rules. Update the companion server, run `npm run db:setup` for an existing database and restart the API. Run `npm run test:db` in the server and `npm test -- test/analytics.test.tsx` here to compare the [seeded totals](docs/delivery/test-plan.md#reference-dataset-for-t25) with the dashboard.
 
 ### Sandbox payment verification
 

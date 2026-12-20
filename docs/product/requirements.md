@@ -92,7 +92,7 @@ A manager creates, reads, updates and removes their own packages. Collect name, 
 
 - A01 `/dashboard/admin` shows registered customers, catering managers, packages, bookings, completed events and total revenue received plus S18 analytics.
 - A02 `/dashboard/admin/managers` lists all managers. Authorize a manager, inspect details, activate or deactivate and open associated packages and bookings.
-- A03 `/dashboard/admin/customers` lists customers, searches by name or email, displays account details and allows an authorized Admin to promote a customer to Manager or Admin. Record the actor and invalidate stale sessions.
+- A03 `/dashboard/admin/customers` lists customers, searches by name or email, displays account details and allows an authorized Admin to promote a customer to Manager or Admin. Record the actor and invalidate stale sessions. Never permit a role or access change that leaves no active Admin.
 
 ### S14 Catalogue moderation
 

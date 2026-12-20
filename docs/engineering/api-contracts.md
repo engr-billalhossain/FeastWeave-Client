@@ -47,7 +47,7 @@ Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) 
 
 Send JSON from the configured client origin for POST requests. Unknown fields, including role and activation settings, are rejected before reaching provider handlers. The profile creation hook assigns Customer for both providers. Cookies are HttpOnly, SameSite=Lax and secure in production. They persist for seven days by default and renew after a day of use. Responses use `private, no-store`. Expose only approved error messages to users.
 
-Express protects `GET` and `PATCH /me`, the [package management routes](#package-management), customer-scoped booking and payment reads, `PATCH /notifications/:id/read` and the [admin category routes](#category-management). Media upload, business profile edits and payment checkout remain planned.
+Express protects `GET` and `PATCH /me`, the [package management routes](#package-management), scoped booking and payment reads, `PATCH /notifications/:id/read`, and every `/admin/*` endpoint. Admin handlers require a valid token for an active Admin profile; UI visibility is not an authorization boundary. Media upload and business profile edits remain planned.
 
 The API checks an EdDSA signature against Better Auth’s public JWKS. The issuer is `BETTER_AUTH_URL` or, when unset, `CLIENT_ORIGIN`. The subject must identify the user who owns the unexpired session in `sid`. The API compares `authorizationVersion` with the current profile and reads the role and active state from that profile on every request. Missing credentials, expired tokens, revoked sessions and stale versions return 401. A disabled account, missing profile or disallowed role returns 403. A missing or out-of-scope resource returns 404.
 
@@ -191,17 +191,43 @@ Provider references include [hosted checkout](https://developer.sslcommerz.com/i
 
 | Method and path | Access | Input → result |
 | --- | --- | --- |
-| `GET /admin/users` and `GET /admin/users/:id` | A | Role, name/email search, active state, page → user list or safe detail with associated business links. |
-| `POST /admin/users/:id/promotions` | A | Intent authorizeManager or promoteAdmin, reason, expected version and business information for managers → updated access. Verify actor, customer eligibility and allowed target server-side. |
-| `PATCH /admin/managers/:id/access` | A | Active boolean, version and reason → suspension or activation with session invalidation. |
+| `GET /admin/users` and `GET /admin/users/:id` | A | Filter by role, normalized name/email search, active state and page → safe account details and associated business counts. |
+| `POST /admin/users/:id/promotions` | A | Target role (`Customer`, `Manager`, or `Admin`), reason and current `If-Match`; Manager also requires business information → updated role and invalidated old access tokens. |
+| `GET /admin/managers` | A | Name/email search, active state and page → manager account, business authorization and associated counts. |
+| `PATCH /admin/managers/:id/access` | A | At least one of `active` or `authorized`, reason and current `If-Match` → updated manager access/business authorization. Deactivation is rejected while open bookings remain. |
+| `PATCH /admin/packages/:id/moderation` | A | One or more of `visibility`, `moderation`, or `archived: true`, reason and current `If-Match` → moderated package. Archive preserves historical snapshots. |
+| `GET /admin/bookings` | A | Customer name search, manager ID, event date, booking state, payment state and page → platform booking records. |
 | `GET /admin/categories` and `GET /admin/categories/:id` | A | All categories in normalized name order or one category, including hidden records. Adds `active`, `imageId`, `packageCount`, `version`, `createdAt` and `updatedAt` to the public fields. |
 | `POST /admin/categories` | A | [Category input](#category-management) → 201 category with a Location header. |
 | `PATCH /admin/categories/:id` and `DELETE /admin/categories/:id` | A | Versioned partial edit → 200 category. Versioned deletion → 204. Unarchived packages block deletion with 409. |
-| `GET /admin/issues` and `POST /admin/bookings/:id/issues` | A | Filter by booking or state, or create a case from a report with type and reason. |
-| `PATCH /admin/issues/:id` | A | Case stage, notes, resolution and version → recorded disposition. No amount or settlement override. |
-| `GET /analytics/overview` | C, M, A scoped | Optional local period → role KPIs, recent records and distribution. M and A include revenue series, popular offers, successful count and outstanding totals. A includes manager breakdown. |
+| `GET /admin/issues` and `POST /admin/bookings/:id/issues` | A | Filter cases by booking or state, or open a case with type and reason. |
+| `PATCH /admin/issues/:id` | A | Case stage, notes, resolution and current `If-Match` → recorded disposition and history. No booking-state or settlement override. |
+| `GET /analytics/overview` | C, M, A scoped | Booking totals, monthly activity, financial summary, status counts and up to five recent requests. Customers get their next event. Managers and Admin get popular packages. Admin also gets platform totals and bookings per manager. |
+| `GET /analytics/payments` | C, M, A scoped | Financial summary with the same dates and ownership rules, independent of transaction search and pagination. |
 
-Each analytics response declares its scope, date interval, currency and time zone. Report zero counts for empty states. The server applies the [aggregation definitions](data-model.md#analytics).
+Every successful privileged mutation writes its audit record in the same MongoDB transaction as the state change, with actor, reason, resource and request ID. Admin role/access writes serialize on a shared guard record before counting active administrators; a change that would remove the last active Admin fails with 409 `LAST_ACTIVE_ADMIN`. Payment APIs expose only provider-verified state and have no Admin settlement mutation.
+
+### Dashboard analytics
+
+Both endpoints accept only optional `dateFrom` and `dateTo` in `YYYY-MM-DD` format. Each is inclusive in Asia/Dhaka. An omitted limit is open. The default covers all time. Reversed, invalid, duplicate or unknown filters, including caller-supplied role and owner IDs, return 422. Both endpoints use the active profile and return private, uncached data.
+
+```http
+GET /api/v1/analytics/overview?dateFrom=2026-01-01&dateTo=2026-02-28
+Authorization: Bearer <JWT>
+```
+
+| Response fields under `data` | Meaning |
+| --- | --- |
+| `userId`, `scope`, `dateFrom`, `dateTo`, `currency`, `timeZone` | Authenticated user, Customer / Manager / Admin, requested dates or null, BDT and Asia/Dhaka. The client checks identity, scope and interval before display. |
+| `grossReceivedMinor`, `refundedMinor`, `netMinor`, `successfulCount` | Gross paid or received, verified reversals, gross less reversals, and distinct verified settlements. **Refunded payments stay in gross and the successful count.** A full refund reduces net only in its reversal month. Money is serialized as integer strings in BDT minor units, including negative net values. |
+| `outstandingCount`, `outstandingMinor` | Currently unpaid completed bookings requested in the interval and their full snapshot balance. Includes no-attempt and failed-attempt bookings. |
+| `bookingCount`, `statusCounts`, `recent` | Overview only. All requests created in the interval, current counts for all seven states, and the five newest references with package, event date and both statuses. |
+| `monthly` | Overview only. Ascending `YYYY-MM` rows with booking count, success count, gross, refunds and net. Zero-fill gaps for intervals of up to 120 months. Wider ranges include every active month. A completely empty period returns zero totals and empty lists. |
+| `nextEvent` | Customer only. The earliest upcoming accepted event in the request cohort, or null. |
+| `packageCount`, `popularPackages` | Manager and Admin only. Current non-archived package count and up to five historically popular offers by accepted bookings in the interval. |
+| `customerCount`, `managerCount`, `byManager` | Admin only. Current registered profile counts and each participating manager's booking count for the interval. Both rankings return `id`, snapshot `name` and `count`. |
+
+`GET /analytics/payments` returns the first three rows of fields. See the [aggregation definitions](data-model.md#analytics) and the [T25 expected values](../delivery/test-plan.md#reference-dataset-for-t25).
 
 ### Category management
 

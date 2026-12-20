@@ -6,6 +6,7 @@ import { motion, type HTMLMotionProps, type Variants } from "motion/react";
 const preference = "(prefers-reduced-motion: reduce)";
 
 function subscribe(onChange: () => void) {
+  if (!window.matchMedia) return () => {};
   const media = window.matchMedia(preference);
   media.addEventListener("change", onChange);
   return () => media.removeEventListener("change", onChange);
@@ -15,7 +16,7 @@ function subscribe(onChange: () => void) {
 export function usePrefersReducedMotion() {
   return useSyncExternalStore(
     subscribe,
-    () => window.matchMedia(preference).matches,
+    () => window.matchMedia?.(preference).matches ?? true,
     () => true,
   );
 }

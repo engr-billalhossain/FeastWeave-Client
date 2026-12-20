@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { AnalyticsDashboard } from "@/components/dashboard/analytics-dashboard";
 import { DashboardSectionPage } from "@/components/dashboard/dashboard-section-page";
 import {
   CustomerBookings,
@@ -8,6 +9,13 @@ import {
 } from "@/components/dashboard/customer-dashboard";
 import { ManagerPackages } from "@/components/dashboard/manager-packages";
 import { ManagerPayments } from "@/components/dashboard/manager-payments";
+import {
+  AdminBookings,
+  AdminCustomers,
+  AdminManagers,
+  AdminPackages,
+  AdminTransactions,
+} from "@/components/dashboard/admin-dashboard";
 import {
   ManagerBookingRequests,
   ManagerConfirmedEvents,
@@ -28,6 +36,7 @@ export default async function DashboardSection({
 
   const item = dashboardSection(role, section);
   if (!item) notFound();
+  if (role === "Admin" && section === "analytics") return <AnalyticsDashboard detailed />;
   if (role === "Customer") {
     switch (section) {
       case "bookings":
@@ -44,5 +53,19 @@ export default async function DashboardSection({
   if (role === "Manager" && section === "calendar") return <ManagerConfirmedEvents />;
   if (role === "Manager" && section === "packages") return <ManagerPackages />;
   if (role === "Manager" && section === "payments") return <ManagerPayments />;
+  if (role === "Admin") {
+    switch (section) {
+      case "managers":
+        return <AdminManagers />;
+      case "customers":
+        return <AdminCustomers />;
+      case "packages":
+        return <AdminPackages />;
+      case "bookings":
+        return <AdminBookings />;
+      case "transactions":
+        return <AdminTransactions />;
+    }
+  }
   return <DashboardSectionPage role={role} item={item} />;
 }

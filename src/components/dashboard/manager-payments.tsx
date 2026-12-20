@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { CircleDollarSign, CreditCard, Search } from "lucide-react";
 
+import { useDashboardAccount } from "@/components/auth/dashboard-guard";
+import { formatMinor } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -27,13 +29,6 @@ import {
 
 const pageSize = 10;
 
-function formatMinor(value: string) {
-  const minor = BigInt(value);
-  const major = new Intl.NumberFormat("en-BD").format(minor / 100n);
-  const fraction = minor % 100n;
-  return `BDT ${major}${fraction ? "." + fraction.toString().padStart(2, "0") : ""}`;
-}
-
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-BD", {
     day: "numeric",
@@ -55,6 +50,7 @@ function customerName(payment: ManagerPayment) {
 }
 
 export function ManagerPayments() {
+  const { user } = useDashboardAccount();
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
@@ -67,17 +63,17 @@ export function ManagerPayments() {
   }, [search]);
 
   const summary = useQuery({
-    queryKey: ["manager-payment-summary"],
+    queryKey: ["manager-payment-summary", user.id],
     queryFn: ({ signal }) => getManagerPaymentSummary(signal),
     retry: false,
   });
   const payments = useQuery({
-    queryKey: ["manager-payments", term, page],
+    queryKey: ["manager-payments", user.id, term, page],
     queryFn: ({ signal }) => listManagerPayments({ page, pageSize, search: term, signal }),
     retry: false,
   });
   const awaiting = useQuery({
-    queryKey: ["manager-awaiting-payment"],
+    queryKey: ["manager-awaiting-payment", user.id],
     queryFn: ({ signal }) =>
       listManagerBookings({ view: "events", page: 1, pageSize: 10, awaitingPayment: true, signal }),
     retry: false,
@@ -114,7 +110,9 @@ export function ManagerPayments() {
           {
             label: "Gross received",
             value: summary.data ? formatMinor(summary.data.grossReceivedMinor) : "—",
-            note: "Verified settlements",
+            note: summary.data
+              ? formatMinor(summary.data.refundedMinor) + " refunded"
+              : "Verified settlements",
             icon: CircleDollarSign,
           },
           {

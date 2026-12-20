@@ -9,6 +9,10 @@ const api = vi.hoisted(() => ({
   payments: vi.fn(),
 }));
 
+vi.mock("@/components/auth/dashboard-guard", () => ({
+  useDashboardAccount: () => ({ user: { id: "manager-1" }, role: "Manager" }),
+}));
+
 vi.mock("@/lib/customer-dashboard", async (original) => ({
   ...(await original<typeof import("@/lib/customer-dashboard")>()),
   getCustomerPaymentByTransactionId: api.payment,
@@ -71,7 +75,7 @@ test("a gateway success landing remains pending until the server confirms the tr
 test("manager history shows immutable outstanding booking balances", async () => {
   api.summary.mockResolvedValue({
     grossReceivedMinor: "250000",
-    refundedMinor: "0",
+    refundedMinor: "250000",
     successfulCount: 1,
     outstandingMinor: "500000",
     outstandingCount: 1,
@@ -107,5 +111,6 @@ test("manager history shows immutable outstanding booking balances", async () =>
   mount(<ManagerPayments />);
   expect(await screen.findByText("Completed bookings awaiting payment")).toBeTruthy();
   expect(screen.getByText(/FW-1001.*Garden feast.*Apr 18, 2027/)).toBeTruthy();
+  expect(screen.getByText("BDT 2,500 refunded")).toBeTruthy();
   expect(screen.getAllByText("BDT 5,000")).toHaveLength(2);
 });

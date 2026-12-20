@@ -1,7 +1,5 @@
-import { DashboardWelcome } from "@/components/auth/dashboard-welcome";
-import { CustomerOverview } from "@/components/dashboard/customer-dashboard";
+import { AnalyticsDashboard } from "@/components/dashboard/analytics-dashboard";
 
-export default async function DashboardEntry({ params }: { params: Promise<{ role: string }> }) {
-  const { role } = await params;
-  return role === "customer" ? <CustomerOverview /> : <DashboardWelcome />;
+export default function DashboardEntry() {
+  return <AnalyticsDashboard />;
 }

@@ -7,11 +7,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
   ArrowRight,
-  CalendarDays,
   CheckCircle2,
   CircleDollarSign,
   ClipboardList,
-  Clock3,
   CreditCard,
   Search,
   XCircle,
@@ -39,6 +37,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { MetricCard } from "@/components/dashboard/metric-card";
+import { AnalyticsError, formatMinor, getPaymentSummary } from "@/lib/analytics";
 import { cancelBooking } from "@/lib/booking";
 import { formatPrice } from "@/lib/catalogue";
 import {
@@ -59,7 +59,7 @@ const root = "/dashboard/customer";
 const pageSize = 10;
 
 function message(error: Error | null | undefined) {
-  return error instanceof CustomerDashboardError
+  return error instanceof CustomerDashboardError || error instanceof AnalyticsError
     ? error.message
     : "We couldn’t reach your dashboard data. Check your connection and try again.";
 }
@@ -157,257 +157,6 @@ function StatusBadge({ status }: { status: string }) {
     >
       {status}
     </span>
-  );
-}
-
-function useAnimatedNumber(value: number) {
-  const reduced = usePrefersReducedMotion();
-  const [shown, setShown] = useState(reduced ? value : 0);
-  useEffect(() => {
-    let frame = 0;
-    if (reduced) {
-      frame = requestAnimationFrame(() => setShown(value));
-      return () => cancelAnimationFrame(frame);
-    }
-    let start = 0;
-    const from = shown;
-    const duration = 650;
-    const step = (now: number) => {
-      if (!start) start = now;
-      const progress = Math.min(1, (now - start) / duration);
-      const eased = 1 - (1 - progress) ** 3;
-      setShown(Math.round(from + (value - from) * eased));
-      if (progress < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-    // Animate when the backing value changes, not when the frame advances.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, reduced]);
-  return shown;
-}
-
-function Metric({
-  label,
-  value,
-  note,
-  icon: Icon,
-  money = false,
-}: {
-  label: string;
-  value: number;
-  note: string;
-  icon: typeof CalendarDays;
-  money?: boolean;
-}) {
-  const animated = useAnimatedNumber(value);
-  return (
-    <Panel className="p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-[#68746d]">{label}</p>
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eef4ef] text-forest">
-          <Icon aria-hidden="true" className="size-[18px]" strokeWidth={1.8} />
-        </span>
-      </div>
-      <p
-        className="mt-4 font-heading text-2xl font-semibold tracking-tight text-[#23372f] sm:text-3xl"
-        aria-label={money ? formatPrice(value) : String(value)}
-      >
-        {money ? formatPrice(animated) : animated.toLocaleString("en-GB")}
-      </p>
-      <p className="mt-1 text-xs text-[#78837d]">{note}</p>
-    </Panel>
-  );
-}
-
-async function allBookingsForPaymentStatus(
-  paymentStatus: "Paid" | "Refunded",
-  signal: AbortSignal,
-) {
-  const first = await getCustomerBookings({ page: 1, pageSize: 50, paymentStatus, signal });
-  const records = [...first.data];
-  for (let page = 2; page <= first.meta.totalPages; page += 8) {
-    const batch = await Promise.all(
-      Array.from({ length: Math.min(8, first.meta.totalPages - page + 1) }, (_, index) =>
-        getCustomerBookings({ page: page + index, pageSize: 50, paymentStatus, signal }),
-      ),
-    );
-    records.push(...batch.flatMap((result) => result.data));
-  }
-  return records;
-}
-
-async function overviewData(signal: AbortSignal) {
-  const statuses = [
-    "Pending",
-    "Confirmed",
-    "Preparation",
-    "In Progress",
-    "Completed",
-    "Rejected",
-    "Cancelled",
-  ] as const;
-  const [recent, ...statusPages] = await Promise.all([
-    getCustomerBookings({ page: 1, pageSize: 5, signal }),
-    ...statuses.map((bookingStatus) =>
-      getCustomerBookings({ page: 1, pageSize: 1, bookingStatus, signal }),
-    ),
-  ]);
-  const [paid, refunded] = await Promise.all([
-    allBookingsForPaymentStatus("Paid", signal),
-    allBookingsForPaymentStatus("Refunded", signal),
-  ]);
-  return {
-    recent: recent.data,
-    total: recent.meta.total,
-    pending: statusPages[0]!.meta.total,
-    confirmed: statusPages[1]!.meta.total,
-    completed: statusPages[4]!.meta.total,
-    distribution: statuses.map((status, index) => ({
-      status,
-      total: statusPages[index]!.meta.total,
-    })),
-    totalPaidMinor:
-      paid.reduce((sum, item) => sum + item.snapshot.totalMinor, 0) +
-      refunded.reduce((sum, item) => sum + item.snapshot.totalMinor, 0),
-  };
-}
-
-export function CustomerOverview() {
-  const account = useDashboardAccount();
-  const dashboard = useQuery({
-    queryKey: ["customer-overview", account.user.id],
-    queryFn: ({ signal }) => overviewData(signal),
-    retry: false,
-    staleTime: 30_000,
-  });
-  if (dashboard.isPending) {
-    return (
-      <div role="status" aria-label="Loading customer overview" className="space-y-7">
-        <span className="sr-only">Loading customer overview</span>
-        <Skeleton className="h-20 w-72 max-w-full" />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-36 rounded-2xl" />
-          ))}
-        </div>
-        <Skeleton className="h-80 rounded-2xl" />
-      </div>
-    );
-  }
-  if (dashboard.isError)
-    return <RetryPanel error={dashboard.error} retry={() => void dashboard.refetch()} />;
-  const data = dashboard.data;
-  return (
-    <div className="space-y-7">
-      <PageHeading
-        eyebrow="Customer workspace"
-        title={`Welcome, ${account.user.name.split(" ")[0] || "back"}`}
-        description="Your gatherings, bookings, and payments in one place."
-      />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Metric
-          label="Total bookings"
-          value={data.total}
-          note="Across your events"
-          icon={ClipboardList}
-        />
-        <Metric
-          label="Pending requests"
-          value={data.pending}
-          note="Waiting for a response"
-          icon={Clock3}
-        />
-        <Metric
-          label="Confirmed"
-          value={data.confirmed}
-          note="Ready for planning"
-          icon={CalendarDays}
-        />
-        <Metric
-          label="Completed events"
-          value={data.completed}
-          note="Service completed"
-          icon={CheckCircle2}
-        />
-        <Metric
-          label="Total paid"
-          value={data.totalPaidMinor}
-          note="Verified booking totals"
-          icon={CircleDollarSign}
-          money
-        />
-      </div>
-      <Panel>
-        <SectionTitle
-          title="Booking status"
-          description="A snapshot of requests across every stage."
-          href={`${root}/bookings`}
-          linkLabel="View bookings"
-        />
-        <ul className="grid gap-x-8 gap-y-4 p-5 sm:grid-cols-2 sm:p-6">
-          {data.distribution.map(({ status, total }) => (
-            <li key={status} className="min-w-0">
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <StatusBadge status={status} />
-                <span className="text-sm font-semibold text-[#34473c] tabular-nums">{total}</span>
-              </div>
-              <div
-                role="meter"
-                aria-label={`${status} bookings`}
-                aria-valuemin={0}
-                aria-valuemax={Math.max(data.total, 1)}
-                aria-valuenow={total}
-                className="h-1.5 overflow-hidden rounded-full bg-[#edf0eb]"
-              >
-                <motion.span
-                  initial={{ width: 0 }}
-                  animate={{ width: `${data.total ? (total / data.total) * 100 : 0}%` }}
-                  transition={{ duration: 0.45, ease: "easeOut" }}
-                  className="block h-full rounded-full bg-[#387457]"
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Panel>
-      {data.recent.length > 0 ? (
-        <Panel>
-          <SectionTitle
-            title="Recent bookings"
-            description="Your latest event requests and updates."
-            href={`${root}/bookings`}
-            linkLabel="All bookings"
-          />
-          <BookingTable bookings={data.recent} />
-        </Panel>
-      ) : (
-        <Panel className="p-5 sm:p-7">
-          <EmptyState
-            icon={CalendarDays}
-            title="Your next gathering starts here"
-            description="Explore catering packages and send a request when you find the right fit."
-          >
-            <Button asChild>
-              <Link href={`${root}/packages`}>
-                Explore packages <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
-          </EmptyState>
-        </Panel>
-      )}
-      <Panel>
-        <SectionTitle
-          title="Find something delicious"
-          description="Browse packages for your next occasion."
-          href={`${root}/packages`}
-          linkLabel="Explore packages"
-        />
-        <div className="p-5 text-sm text-[#65746b] sm:px-6">
-          Compare menus, guest minimums, and per-person pricing.
-        </div>
-      </Panel>
-    </div>
   );
 }
 
@@ -778,7 +527,7 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
   const cancel = () => {
     void queries.invalidateQueries({ queryKey: ["customer-booking", bookingId] });
     void queries.invalidateQueries({ queryKey: ["customer-bookings"] });
-    void queries.invalidateQueries({ queryKey: ["customer-overview", account.user.id] });
+    void queries.invalidateQueries({ queryKey: ["analytics", account.user.id] });
   };
   if (bookingQuery.isPending) {
     return (
@@ -951,6 +700,13 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 export function CustomerPayments() {
+  const account = useDashboardAccount();
+  const summary = useQuery({
+    queryKey: ["analytics", account.user.id, account.role, "payments"],
+    queryFn: ({ signal }) => getPaymentSummary(account, signal),
+    retry: false,
+    gcTime: 0,
+  });
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
@@ -962,20 +718,16 @@ export function CustomerPayments() {
     return () => clearTimeout(timer);
   }, [search]);
   const payments = useQuery({
-    queryKey: ["customer-payments", term, page],
+    queryKey: ["customer-payments", account.user.id, term, page],
     queryFn: ({ signal }) => getCustomerPayments({ page, pageSize, q: term || undefined, signal }),
     retry: false,
   });
   const outstanding = useQuery({
-    queryKey: ["customer-awaiting-payment"],
+    queryKey: ["customer-awaiting-payment", account.user.id],
     queryFn: ({ signal }) =>
       getCustomerBookings({ page: 1, pageSize: 10, awaitingPayment: true, signal }),
     retry: false,
   });
-  const paidMinor =
-    payments.data?.data
-      .filter((item) => item.status === "Paid" || item.status === "Refunded")
-      .reduce((sum, item) => sum + item.amountMinor, 0) ?? 0;
   return (
     <div>
       <PageHeading
@@ -983,21 +735,29 @@ export function CustomerPayments() {
         title="Payment history"
         description="Review your payment attempts and completed bookings awaiting payment."
       />
-      <div className="mb-5 grid gap-4 sm:grid-cols-2">
-        <Metric
-          label="Paid on this page"
-          value={paidMinor}
-          note="Verified payment attempts"
-          icon={CircleDollarSign}
-          money
-        />
-        <Metric
-          label="Awaiting payment"
-          value={outstanding.data?.meta.total ?? 0}
-          note="Completed events eligible for checkout"
-          icon={CreditCard}
-        />
-      </div>
+      {summary.isError ? (
+        <RetryPanel error={summary.error} retry={() => void summary.refetch()} />
+      ) : summary.isPending ? (
+        <Skeleton className="mb-5 h-40" role="status" aria-label="Loading payment totals" />
+      ) : (
+        <div className="mb-5 grid gap-4 sm:grid-cols-2">
+          <MetricCard
+            label="Total paid"
+            value={summary.data.grossReceivedMinor}
+            note={formatMinor(summary.data.refundedMinor) + " refunded · All time"}
+            icon={CircleDollarSign}
+          />
+          <MetricCard
+            label="Awaiting payment"
+            value={summary.data.outstandingMinor}
+            note={
+              summary.data.outstandingCount +
+              (summary.data.outstandingCount === 1 ? " completed booking" : " completed bookings")
+            }
+            icon={CreditCard}
+          />
+        </div>
+      )}
       {outstanding.isError ? (
         <RetryPanel error={outstanding.error} retry={() => void outstanding.refetch()} />
       ) : (
