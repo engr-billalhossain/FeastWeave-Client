@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import wedding from "@/assets/home/wedding.webp";
 import corporate from "@/assets/home/corporate.webp";
 import birthday from "@/assets/home/birthday.webp";
@@ -84,9 +84,9 @@ function CategoryCard({ card, count }: { card: Tile; count: number }) {
       <span>
         <span className="flex items-center justify-between gap-1 font-display text-xl leading-tight tracking-tight wrap-anywhere max-[370px]:text-lg lg:text-2xl xl:text-[1.7rem]">
           <span className="line-clamp-3">{label}</span>
-          <ArrowUpRight
+          <ArrowRight
             aria-hidden="true"
-            className="size-4 shrink-0 transition-transform motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5 max-[370px]:hidden lg:size-5"
+            className="size-4 shrink-0 transition-transform motion-safe:group-hover:translate-x-0.5 max-[370px]:hidden lg:size-5"
           />
         </span>
         {description && (

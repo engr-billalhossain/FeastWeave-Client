@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { motion, type Variants } from "motion/react";
 import feast from "@/assets/home/feast.webp";
 import banquet from "@/assets/home/banquet.webp";
@@ -31,9 +31,15 @@ export function Hero() {
   const [index, setIndex] = useState(0);
   const reduced = usePrefersReducedMotion();
 
-  function step(direction: number) {
-    setIndex((current) => (current + direction + scenes.length) % scenes.length);
-  }
+  useEffect(() => {
+    if (reduced) return;
+
+    const interval = window.setInterval(() => {
+      setIndex((current) => (current + 1) % scenes.length);
+    }, 2000);
+
+    return () => window.clearInterval(interval);
+  }, [reduced]);
 
   return (
     <section aria-labelledby="home-title" className={styles.hero}>
@@ -101,62 +107,19 @@ export function Hero() {
               className="min-h-13 gap-3 rounded-xl border-forest/25 bg-white/70 px-6 text-forest hover:bg-white"
             >
               <Link href="/contact#partners">
-                Become a Partner <ArrowUpRight aria-hidden="true" />
+                Become a Partner <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
           </StaggerItem>
         </Stagger>
 
         <div className="mt-auto flex items-center justify-between gap-4 pb-6 sm:pb-8">
-          <a
-            href="#occasions"
-            className="group flex min-h-11 min-w-11 items-center gap-3 rounded-sm font-heading text-[10px] font-bold tracking-[.2em] text-foreground/75 uppercase transition-colors hover:text-forest sm:text-[11px]"
-          >
-            <ArrowDown
-              aria-hidden="true"
-              className="size-4 text-gold transition-transform motion-safe:group-hover:translate-y-1"
-            />
-            <span className="max-[360px]:sr-only">
-              Scroll<span className="hidden sm:inline"> to explore</span>
-            </span>
-          </a>
+
           <div role="group" aria-label="Catering photography" className="flex items-center gap-2.5">
-            <div
-              aria-hidden="true"
-              className="mr-2 flex items-center gap-3 text-xs font-medium tracking-widest text-foreground tabular-nums sm:mr-4"
-            >
-              0{index + 1}
-              <span className="relative h-px w-14 bg-forest/25 max-[360px]:w-8 sm:w-24">
-                <motion.span
-                  className="absolute inset-y-0 left-0 bg-champagne"
-                  initial={false}
-                  animate={{ width: ((index + 1) / scenes.length) * 100 + "%" }}
-                  transition={{ duration: reduced ? 0 : 0.35 }}
-                />
-              </span>
-              <span className="text-muted-foreground">0{scenes.length}</span>
-            </div>
+
             <span className="sr-only" aria-live="polite" aria-atomic="true">
               Photo {index + 1} of {scenes.length}. {scenes[index]!.alt}
             </span>
-            <Button
-              variant="outline"
-              size="icon"
-              className={styles.control}
-              aria-label="Previous photo"
-              onClick={() => step(-1)}
-            >
-              <ArrowLeft aria-hidden="true" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              className={styles.control}
-              aria-label="Next photo"
-              onClick={() => step(1)}
-            >
-              <ArrowRight aria-hidden="true" />
-            </Button>
           </div>
         </div>
       </div>

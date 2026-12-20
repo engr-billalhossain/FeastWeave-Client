@@ -131,7 +131,7 @@ export function PublicFooter() {
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-ivory/20 py-4 text-[13px] text-ivory/80">
           <p>© {new Date().getFullYear()} FeastWeave. All rights reserved.</p>
           <a href="#top" className={link}>
-            Back to top <ArrowUp aria-hidden="true" className="size-4 text-champagne" />
+            Back to top 
           </a>
         </div>
       </div>

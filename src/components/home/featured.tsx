@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import paneer from "@/assets/home/paneer.webp";
 import { PackageCard, PackageGrid, PackageSkeletons } from "@/components/catalogue/package-card";
@@ -60,9 +60,17 @@ export function Featured() {
               </Link>
             </Button>
             {compact && !offers.length && (
-              <Button asChild variant="link" className="px-0 underline-offset-4">
+              <Button
+                asChild
+                variant="link"
+                className="group px-0 no-underline hover:text-gold hover:no-underline"
+              >
                 <Link href="/contact">
-                  Plan an event <ArrowUpRight aria-hidden="true" />
+                  Plan an event
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="transition-transform motion-safe:group-hover:translate-x-1"
+                  />
                 </Link>
               </Button>
             )}
