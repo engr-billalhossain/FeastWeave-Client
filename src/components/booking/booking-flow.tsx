@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch, type FieldPath, type Resolver } from "react-hook-form";
 import { AnimatePresence, motion } from "motion/react";
@@ -277,6 +277,7 @@ function Success({ booking }: { booking: BookingResult }) {
 
 function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => void }) {
   const { viewer } = useViewer();
+  const queries = useQueryClient();
   const reduced = usePrefersReducedMotion();
   const [step, setStep] = useState(0);
   const [idempotencyKey, setIdempotencyKey] = useState(() => readKey(offer.id) ?? freshKey());
@@ -334,6 +335,9 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
       const parsed = bookingResultSchema.parse(result);
       setBooking(parsed);
       clearKey(offer.id);
+      if (viewer) {
+        void queries.invalidateQueries({ queryKey: ["notifications", viewer.user.id] });
+      }
       toast.success("Booking request received.");
     } catch (error) {
       if (error instanceof BookingRequestError) {

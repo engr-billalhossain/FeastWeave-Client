@@ -5,8 +5,15 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { AnimatePresence, motion } from "motion/react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Bell, ChevronRight, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Bell,
+  Check,
+  ChevronRight,
+  Menu as MenuIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
 import { toast } from "sonner";
 import { ProfileMenu } from "@/components/public/profile-menu";
 import { Button } from "@/components/ui/button";
@@ -22,6 +29,7 @@ import { useDashboardAccount } from "@/components/auth/dashboard-guard";
 import { dashboardNavigation } from "@/lib/dashboard-navigation";
 import { dashboardPaths } from "@/lib/navigation-session";
 import { authClient } from "@/lib/auth-client";
+import { getNotifications, markNotificationRead, type AppNotification } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 
 function NavigationLinks({
@@ -86,16 +94,65 @@ function NavigationLinks({
 }
 
 function NotificationMenu() {
+  const account = useDashboardAccount();
+  const queries = useQueryClient();
+  const key = ["notifications", account.user.id];
+  const notifications = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => getNotifications(signal),
+    retry: false,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const unreadNotifications = useQuery({
+    queryKey: ["notifications-unread", account.user.id],
+    queryFn: ({ signal }) => getNotifications(signal, true),
+    retry: false,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const markRead = useMutation({
+    mutationFn: (id: string) => markNotificationRead(id),
+    onSuccess: ({ id, readAt }) => {
+      queries.setQueryData<Awaited<ReturnType<typeof getNotifications>>>(key, (current) =>
+        current
+          ? {
+              ...current,
+              data: current.data.map((item) => (item.id === id ? { ...item, readAt } : item)),
+            }
+          : current,
+      );
+      void queries.invalidateQueries({
+        queryKey: ["notifications-unread", account.user.id],
+      });
+    },
+    onError: (error: Error) => toast.error(error.message || "Couldn’t update the notification."),
+  });
+  const unreadCount =
+    unreadNotifications.data?.meta?.total ??
+    notifications.data?.data.filter((item) => !item.readAt).length ??
+    0;
+
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger asChild>
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Notifications"
+          aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
           className="relative rounded-xl text-[#59675f]"
         >
           <Bell aria-hidden="true" className="size-[19px]" strokeWidth={1.8} />
+          {unreadCount > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#a43f34] px-1 text-[9px] leading-none font-bold text-white"
+            >
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          )}
         </Button>
       </Menu.Trigger>
       <Menu.Portal>
@@ -108,22 +165,104 @@ function NotificationMenu() {
         >
           <div className="flex items-center justify-between px-3 py-2">
             <p className="font-heading text-sm font-semibold text-[#23372f]">Notifications</p>
-            <span className="rounded-full bg-[#eef4ef] px-2 py-1 text-[11px] font-medium text-[#526c5b]">
-              Preview
+            <span className="text-xs text-[#68766e]" aria-live="polite">
+              {unreadCount} unread
             </span>
           </div>
           <Menu.Separator className="my-1 h-px bg-[#edf0eb]" />
-          <div className="px-3 py-7 text-center">
-            <span className="mx-auto grid size-10 place-items-center rounded-full bg-[#f3f5f1] text-[#718078]">
-              <Bell aria-hidden="true" className="size-4" />
-            </span>
-            <p className="mt-3 text-sm font-medium text-[#4c5c53]">Updates will appear here</p>
-            <p className="mt-1 text-xs text-[#7b8780]">Your notifications stay close at hand.</p>
-          </div>
+          {notifications.isPending ? (
+            <div role="status" className="px-3 py-7 text-center text-sm text-[#68766e]">
+              Loading notifications…
+            </div>
+          ) : notifications.isError ? (
+            <div className="px-3 py-5 text-center">
+              <p role="alert" className="text-sm text-rose-800">
+                {notifications.error.message || "Couldn’t load notifications."}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => void notifications.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : notifications.data.data.length ? (
+            <div className="max-h-[min(24rem,65dvh)] overflow-y-auto">
+              {notifications.data.data.map((item) => (
+                <NotificationItem
+                  key={item.id}
+                  item={item}
+                  busy={markRead.isPending}
+                  onRead={() => markRead.mutate(item.id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="px-3 py-7 text-center">
+              <span className="mx-auto grid size-10 place-items-center rounded-full bg-[#f3f5f1] text-[#718078]">
+                <Bell aria-hidden="true" className="size-4" />
+              </span>
+              <p className="mt-3 text-sm font-medium text-[#4c5c53]">You’re all caught up</p>
+              <p className="mt-1 text-xs text-[#7b8780]">
+                Booking and payment updates will appear here.
+              </p>
+            </div>
+          )}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
   );
+}
+
+function NotificationItem({
+  item,
+  busy,
+  onRead,
+}: {
+  item: AppNotification;
+  busy: boolean;
+  onRead: () => void;
+}) {
+  const unread = !item.readAt;
+  return (
+    <Menu.Item
+      disabled={busy && unread}
+      onSelect={(event) => {
+        if (unread) {
+          event.preventDefault();
+          if (!busy) onRead();
+        } else {
+          event.preventDefault();
+        }
+      }}
+      aria-label={`${item.summary}${unread ? ", unread. Select to mark as read." : ", read."}`}
+      className="group flex min-h-16 cursor-pointer items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors outline-none hover:bg-[#f5f7f4] focus-visible:bg-[#f5f7f4] data-[disabled]:cursor-default data-[disabled]:opacity-70"
+    >
+      <span
+        aria-hidden="true"
+        className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? "bg-[#387457]" : "bg-transparent"}`}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm leading-snug text-[#34473c]">{item.summary}</span>
+        <span className="mt-1 block text-xs text-[#78837d]">
+          {formatNotificationDate(item.createdAt)}
+          {unread && <span className="ml-2 font-semibold text-[#387457]">Mark as read</span>}
+        </span>
+      </span>
+      {item.readAt && <Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-[#718078]" />}
+    </Menu.Item>
+  );
+}
+
+function formatNotificationDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Recent update";
+  return new Intl.DateTimeFormat("en-BD", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
 }
 
 function Breadcrumbs({

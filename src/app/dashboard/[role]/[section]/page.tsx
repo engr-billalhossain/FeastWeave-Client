@@ -8,6 +8,7 @@ import {
   CustomerProfile,
 } from "@/components/dashboard/customer-dashboard";
 import { ManagerPackages } from "@/components/dashboard/manager-packages";
+import { ManagerProfile } from "@/components/dashboard/manager-profile";
 import { ManagerPayments } from "@/components/dashboard/manager-payments";
 import {
   AdminBookings,
@@ -53,6 +54,7 @@ export default async function DashboardSection({
   if (role === "Manager" && section === "calendar") return <ManagerConfirmedEvents />;
   if (role === "Manager" && section === "packages") return <ManagerPackages />;
   if (role === "Manager" && section === "payments") return <ManagerPayments />;
+  if (role === "Manager" && section === "profile") return <ManagerProfile />;
   if (role === "Admin") {
     switch (section) {
       case "managers":

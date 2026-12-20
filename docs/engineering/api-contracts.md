@@ -51,7 +51,7 @@ Send JSON from the configured client origin for POST requests. Unknown fields, i
 
 Resend emails link to `CLIENT_ORIGIN/reset-password#token=…`. The browser reads the fragment and submits the token only in the reset POST body. Better Auth stores a hashed verification identifier and enforces a 30-minute lifetime. The server chooses the destination.
 
-Express protects `GET` and `PATCH /me`, `POST /media`, the [package management routes](#package-management), scoped booking and payment reads, `PATCH /notifications/:id/read`, and every `/admin/*` endpoint. Admin handlers require a valid token for an active Admin profile; UI visibility is not an authorization boundary. Business profile edits remain planned.
+Express protects `GET` and `PATCH /me`, `PATCH /me/business`, `POST /media`, the [package management routes](#package-management), scoped booking and payment reads, `GET /notifications`, `PATCH /notifications/:id/read`, and every `/admin/*` endpoint. Admin handlers require a valid token for an active Admin profile; UI visibility is not an authorization boundary.
 
 The API checks an EdDSA signature against Better Auth’s public JWKS. The issuer is `BETTER_AUTH_URL` or, when unset, `CLIENT_ORIGIN`. The subject must identify the user who owns the unexpired session in `sid`. The API compares `authorizationVersion` with the current profile and reads the role and active state from that profile on every request. Missing credentials, expired tokens, revoked sessions and stale versions return 401. A disabled account, missing profile or disallowed role returns 403. A missing or out-of-scope resource returns 404.
 
@@ -59,12 +59,12 @@ The dashboard requests a JWT with the same-origin session cookie, then sends onl
 
 | Method and path | Access | Input → result |
 | --- | --- | --- |
-| `GET /me` | C, M, A | `user` with ID, name, email and image, plus `profileId`, `role`, `active`, `version`, phone and address, and an assigned manager’s business summary or null. |
+| `GET /me` | C, M, A | `user` with ID, name, email and image, plus `profileId`, `role`, `active`, `version`, phone and address, and an assigned manager’s business summary (`id`, `version`, name, description, phone, address and image) or null. |
 | `PATCH /me` | C, M own | Expected profile version plus name, phone, address and optional `imageId` → validated profile. Use an owned avatar ID to replace the photo, null to remove it or omit it to keep it. Name and image updates use the Better Auth adapter. |
-| `PATCH /me/business` | M own | Name, description, phone, address, imageId → updated business. |
+| `PATCH /me/business` | M own | Expected business version plus name, description, phone and address → updated business. |
 | `POST /media` | C, M, A | Multipart `file` and `purpose` → 201 with `data: { id, url, width, height }`. C can upload `avatar`. M can upload `avatar`, `package` or `item`. A can upload `category`. |
-| `GET /notifications` | Authenticated owner | Page and unread filter → own status events in newest-first order. |
-| `PATCH /notifications/:id/read` | Authenticated recipient, including Admin | Empty body → `id` and the first `readAt` timestamp. Repeated requests preserve that timestamp. |
+| `GET /notifications` | Authenticated owner | Page and optional unread filter → newest-first `data` entries with `id`, `bookingId`, `type`, `summary`, `createdAt` and nullable `readAt`, plus page metadata. |
+| `PATCH /notifications/:id/read` | Authenticated recipient, including Admin | Empty body → `data: { id, readAt }`. Repeated requests preserve the first `readAt` timestamp. |
 
 Upload one still JPEG, PNG or WebP of up to 10 MiB and 40 million pixels per request. The server accepts up to 24 requests per active profile per minute per instance, strips metadata and publishes WebP through ImgBB. The server checks ownership and purpose again when attaching a photo. A package may share a photo with its dishes. Oversized uploads return 413, invalid images 422, rate-limited requests 429, provider failures 502 and missing ImgBB configuration 503.
 
@@ -137,7 +137,9 @@ Admins currently have read access. Planned admin operations include corrective e
 | `POST /bookings/:id/progress` | M assigned | `If-Match` current version and `{ "nextStatus": "Preparation" | "In Progress" | "Completed" }` → updated timeline. |
 
 Decision and progress writes must be atomic compare-and-set operations matching the booking ID, authenticated manager ownership, current status and exact version in the same write. Accept/reject are valid only from Pending; progress permits only Confirmed → Preparation → In Progress → Completed. Return 404 for another manager’s booking, 409 for an invalid current-state transition and 412 for a stale version; concurrent requests must not both commit. Successful progress updates may set `canPay` when the event becomes Completed, but must not write or promote `paymentStatus`—settlement is exclusively verified by the payment service.
-| `POST /bookings/:id/reviews` | C own | Completed and Paid, proposed integer rating 1–5, feedback and publication consent → 201 once per booking. |
+| `POST /bookings/:id/reviews` | C own | `{ rating, feedback, publicationConsent }`, for a Completed and Paid booking; rating is an integer 1–5 and trimmed feedback is 1–2,000 characters → 201 once per booking. |
+
+Persist a notification in the same database transaction as each successful booking submission, manager acceptance or rejection, service progress transition, and verified payment. Deliver it to the booking customer, with payment receipts also visible to the assigned manager. Use a stable event key per recipient and event so retries cannot duplicate notices; never create a payment notice from an unverified browser return. Notification reads are recipient-scoped and idempotent.
 
 Example booking request
 

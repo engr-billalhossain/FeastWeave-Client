@@ -12,6 +12,7 @@ import {
   ClipboardList,
   CreditCard,
   Search,
+  Star,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -27,7 +28,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { PhotoPicker } from "@/components/ui/photo-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -52,6 +53,7 @@ import {
   getCustomerBookings,
   getCustomerPayments,
   getCustomerProfile,
+  submitCustomerReview,
   updateCustomerProfile,
   type CustomerBooking,
   type CustomerProfile,
@@ -689,7 +691,134 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
           <Timeline booking={booking} />
         </div>
       </div>
+      <BookingReview booking={booking} />
     </div>
+  );
+}
+
+function BookingReview({ booking }: { booking: CustomerBooking }) {
+  const [rating, setRating] = useState(0);
+  const [feedback, setFeedback] = useState("");
+  const [publicationConsent, setPublicationConsent] = useState(false);
+  const [ratingError, setRatingError] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const review = useMutation({
+    mutationFn: () => submitCustomerReview(booking.id, { rating, feedback, publicationConsent }),
+    onSuccess: () => {
+      setSubmitted(true);
+      toast.success("Thank you for sharing your review.");
+    },
+    onError: (error: Error) => toast.error(error.message || "Couldn’t submit your review."),
+  });
+
+  if (booking.bookingStatus !== "Completed" || booking.paymentStatus !== "Paid") return null;
+
+  return (
+    <Panel className="max-w-3xl">
+      <SectionTitle
+        title="Review your experience"
+        description="Share feedback for this completed and paid booking."
+      />
+      {submitted ? (
+        <p role="status" className="p-5 text-sm font-medium text-emerald-800 sm:p-6">
+          Your review has been submitted. Thank you.
+        </p>
+      ) : (
+        <form
+          className="space-y-5 p-5 sm:p-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (rating < 1 || rating > 5) {
+              setRatingError("Choose a rating from 1 to 5 stars.");
+              return;
+            }
+            setRatingError("");
+            review.mutate();
+          }}
+        >
+          <fieldset>
+            <legend className="text-sm font-medium text-[#34473c]">Your rating</legend>
+            <div className="mt-2 flex gap-1">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <label key={value} className="group cursor-pointer rounded-md p-1">
+                  <input
+                    className="peer sr-only"
+                    type="radio"
+                    name={`booking-rating-${booking.id}`}
+                    value={value}
+                    checked={rating === value}
+                    onChange={() => {
+                      setRating(value);
+                      setRatingError("");
+                    }}
+                    aria-label={`${value} ${value === 1 ? "star" : "stars"}`}
+                    aria-invalid={Boolean(ratingError)}
+                    aria-describedby={ratingError ? `rating-error-${booking.id}` : undefined}
+                    disabled={review.isPending}
+                  />
+                  <span className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-[#9aa49d] transition-colors group-hover:text-[#b47c16] peer-checked:text-[#b47c16] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#387457]">
+                    <Star
+                      aria-hidden="true"
+                      className="size-6"
+                      fill={rating >= value ? "currentColor" : "none"}
+                    />
+                  </span>
+                </label>
+              ))}
+            </div>
+            {ratingError && (
+              <p id={`rating-error-${booking.id}`} className="mt-1 text-xs text-rose-700">
+                {ratingError}
+              </p>
+            )}
+          </fieldset>
+          <label
+            htmlFor={`review-feedback-${booking.id}`}
+            className="block space-y-2 text-sm font-medium text-[#34473c]"
+          >
+            Your feedback
+            <Textarea
+              id={`review-feedback-${booking.id}`}
+              value={feedback}
+              onChange={(event) => setFeedback(event.target.value)}
+              placeholder="What went well? What could be better?"
+              minLength={1}
+              maxLength={2000}
+              required
+              disabled={review.isPending}
+              aria-describedby={`feedback-count-${booking.id}`}
+            />
+            <span
+              id={`feedback-count-${booking.id}`}
+              className="block text-xs font-normal text-[#78837d]"
+            >
+              {feedback.length} of 2,000 characters
+            </span>
+          </label>
+          <label className="flex items-start gap-3 text-sm leading-relaxed text-[#526359]">
+            <input
+              type="checkbox"
+              checked={publicationConsent}
+              onChange={(event) => setPublicationConsent(event.target.checked)}
+              disabled={review.isPending}
+              className="mt-1 size-4 rounded border-[#b8c2ba] accent-[#214d3d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#387457]"
+            />
+            <span>
+              I give permission for this review to be considered for public display. It will remain
+              private unless approved.
+            </span>
+          </label>
+          {review.isError && (
+            <p role="alert" className="text-sm text-rose-700">
+              {review.error.message || "Couldn’t submit your review. Please try again."}
+            </p>
+          )}
+          <Button type="submit" loading={review.isPending} disabled={!feedback.trim()}>
+            Submit review
+          </Button>
+        </form>
+      )}
+    </Panel>
   );
 }
 

@@ -198,6 +198,29 @@ export async function updateCustomerProfile(
   return profile.parse(z.object({ data: profile }).parse(await response.json()).data);
 }
 
+const reviewInputSchema = z.object({
+  rating: z.int().min(1).max(5),
+  feedback: z.string().trim().min(1).max(2000),
+  publicationConsent: z.boolean(),
+});
+
+export async function submitCustomerReview(
+  bookingId: string,
+  input: z.input<typeof reviewInputSchema>,
+) {
+  const parsed = reviewInputSchema.safeParse(input);
+  if (!parsed.success) {
+    throw new CustomerDashboardError(
+      parsed.error.issues[0]?.message ?? "Check your review and try again.",
+      422,
+    );
+  }
+  await responseFor("/bookings/" + encodeURIComponent(bookingId) + "/reviews", {
+    method: "POST",
+    body: parsed.data,
+  });
+}
+
 export async function createCustomerCheckout(bookingId: string, idempotencyKey: string) {
   let response: Response;
   try {

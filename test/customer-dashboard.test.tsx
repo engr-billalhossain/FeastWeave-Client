@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   booking: null as CustomerBooking | null,
   cancel: vi.fn(),
   checkout: vi.fn(),
+  review: vi.fn(),
 }));
 
 vi.mock("@/components/auth/dashboard-guard", () => ({
@@ -27,6 +28,7 @@ vi.mock("@/lib/customer-dashboard", async (original) => {
     ...actual,
     getCustomerBooking: async () => api.booking,
     createCustomerCheckout: api.checkout,
+    submitCustomerReview: api.review,
   };
 });
 
@@ -107,4 +109,32 @@ test("a pending booking returned with a different owner has no cancellation cont
   mount();
   expect(await screen.findByText("Booking not found")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
+});
+
+test("review form is limited to completed and paid bookings and submits validated feedback", async () => {
+  api.booking = makeBooking({ bookingStatus: "Completed", paymentStatus: "Pending", actions: [] });
+  mount();
+  await screen.findByText("Garden feast");
+  expect(screen.queryByRole("heading", { name: "Review your experience" })).toBeNull();
+
+  api.booking = makeBooking({ bookingStatus: "Completed", paymentStatus: "Paid", actions: [] });
+  cleanup();
+  mount();
+  expect(await screen.findByRole("heading", { name: "Review your experience" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "5 stars" }));
+  fireEvent.change(screen.getByRole("textbox", { name: /Your feedback/ }), {
+    target: { value: "Excellent food and service." },
+  });
+  fireEvent.click(screen.getByRole("checkbox"));
+  api.review.mockResolvedValue(undefined);
+  fireEvent.click(screen.getByRole("button", { name: "Submit review" }));
+
+  await waitFor(() =>
+    expect(api.review).toHaveBeenCalledWith("0123456789abcdef01234567", {
+      rating: 5,
+      feedback: "Excellent food and service.",
+      publicationConsent: true,
+    }),
+  );
+  expect(await screen.findByText("Your review has been submitted. Thank you.")).toBeTruthy();
 });

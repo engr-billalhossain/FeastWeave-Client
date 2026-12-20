@@ -21,10 +21,18 @@ const mocks = vi.hoisted(() => {
   vi.stubGlobal("fetch", http);
   return { http, viewer: vi.fn(), server: vi.fn(), replace: vi.fn() };
 });
+const notificationMocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  markRead: vi.fn(),
+}));
 
 vi.mock("@/lib/auth-client", async (original) => ({
   ...(await original<typeof import("@/lib/auth-client")>()),
   useViewer: mocks.viewer,
+}));
+vi.mock("@/lib/notifications", () => ({
+  getNotifications: notificationMocks.get,
+  markNotificationRead: notificationMocks.markRead,
 }));
 vi.mock("@/lib/server-viewer", () => ({ serverViewer: mocks.server }));
 vi.mock("next/navigation", () => ({
@@ -47,6 +55,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", mocks.http);
   mocks.viewer.mockReturnValue(session);
+  notificationMocks.get.mockResolvedValue({
+    data: [],
+    meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 },
+  });
+  notificationMocks.markRead.mockResolvedValue({ id: "notice-1", readAt: "2027-01-01" });
 });
 afterEach(cleanup);
 
@@ -267,7 +280,20 @@ test("dashboard sections resolve only for the role that owns the navigation item
   ).rejects.toThrow("Not found");
 });
 
-test("the verified customer shell exposes role navigation, notifications, and a mobile drawer", async () => {
+test("the verified customer shell exposes notifications and a mobile drawer", async () => {
+  notificationMocks.get.mockResolvedValue({
+    data: [
+      {
+        id: "notice-1",
+        bookingId: "booking-1",
+        type: "booking.accepted",
+        summary: "Your catering request was accepted.",
+        createdAt: "2027-01-01T10:00:00.000Z",
+        readAt: null,
+      },
+    ],
+    meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+  });
   mocks.http
     .mockResolvedValueOnce(Response.json({ token: "issued" }))
     .mockResolvedValueOnce(Response.json({ data: account }));
@@ -287,10 +313,12 @@ test("the verified customer shell exposes role navigation, notifications, and a 
   expect(within(sidebar).getByRole("link", { name: "My bookings" })).toBeTruthy();
   expect(within(sidebar).queryByRole("link", { name: "Categories" })).toBeNull();
 
-  const notifications = screen.getByRole("button", { name: "Notifications" });
+  const notifications = screen.getByRole("button", { name: /Notifications/ });
   notifications.focus();
   fireEvent.keyDown(notifications, { key: "ArrowDown" });
-  expect(await screen.findByText("Updates will appear here")).toBeTruthy();
+  expect(await screen.findByText("Your catering request was accepted.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("menuitem", { name: /unread\. Select to mark as read/ }));
+  await waitFor(() => expect(notificationMocks.markRead).toHaveBeenCalledWith("notice-1"));
   fireEvent.click(screen.getByRole("button", { name: "Open dashboard navigation" }));
   expect(await screen.findByRole("dialog")).toBeTruthy();
 });

@@ -525,6 +525,7 @@ function ManagerBookingWorkspace({ view }: { view: "requests" | "events" }) {
       await Promise.all([
         queries.invalidateQueries({ queryKey: ["manager-bookings"] }),
         queries.invalidateQueries({ queryKey: ["manager-booking", variables.booking.id] }),
+        queries.invalidateQueries({ queryKey: ["notifications", account.user.id] }),
       ]);
     },
     onError: (error: Error) => {
@@ -543,6 +544,7 @@ function ManagerBookingWorkspace({ view }: { view: "requests" | "events" }) {
       await Promise.all([
         queries.invalidateQueries({ queryKey: ["manager-bookings"] }),
         queries.invalidateQueries({ queryKey: ["manager-booking", previous.id] }),
+        queries.invalidateQueries({ queryKey: ["notifications", account.user.id] }),
       ]);
     },
     onError: (error: Error) => {

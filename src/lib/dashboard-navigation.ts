@@ -135,6 +135,15 @@ const navigation: Record<Role, readonly DashboardNavigationItem[]> = {
       emptyDescription: "Payment attempts and completed balances will appear here.",
     },
     {
+      section: "profile",
+      label: "Profile",
+      href: `${dashboardPaths.Manager}/profile`,
+      icon: UserRound,
+      description: "Manage your personal details and catering business information.",
+      emptyTitle: "Your manager profile",
+      emptyDescription: "Keep your contact details and business information current.",
+    },
+    {
       section: "reviews",
       label: "Reviews",
       href: `${dashboardPaths.Manager}/reviews`,
