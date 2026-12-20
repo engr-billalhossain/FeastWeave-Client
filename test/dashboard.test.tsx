@@ -48,7 +48,7 @@ vi.mock("next/navigation", () => ({
 
 const user = { id: "one", name: "Mira", email: "mira@example.test" };
 const viewer = { user, role: "Customer" };
-const account = { ...viewer, active: true };
+const account = { ...viewer, active: true, profileId: "profile-one" };
 const session = { pending: false, refetching: false, error: null, viewer };
 
 beforeEach(() => {

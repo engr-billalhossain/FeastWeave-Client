@@ -7,13 +7,14 @@ import { PackageView } from "@/components/catalogue/package-view";
 const auth = vi.hoisted(() => ({ role: null as "Customer" | "Manager" | null }));
 vi.mock("@/lib/auth-client", () => ({
   useViewer: () => ({
-    viewer: auth.role ? { role: auth.role } : null,
+    viewer: auth.role ? { role: auth.role, user: { id: "viewer" } } : null,
     pending: false,
     refetching: false,
     error: null,
     refetch: vi.fn(),
   }),
 }));
+vi.mock("@/lib/workspace", () => ({ isSaved: async () => false, setSaved: async () => undefined }));
 vi.mock("next/image", () => ({
   default: ({ alt, src }: { alt: string; src: string }) => <img alt={alt} src={src} />,
 }));

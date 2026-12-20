@@ -29,7 +29,7 @@ export function DialogContent({ side = "center", className, children, ...props }
       <Primitive.Content
         data-slot={side === "center" ? "dialog-content" : "drawer-content"}
         className={cn(
-          "fixed z-50 flex flex-col gap-6 overflow-y-auto overscroll-contain bg-popover p-6 text-popover-foreground shadow-xl data-[state=closed]:animate-out data-[state=closed]:fade-out data-[state=open]:animate-in data-[state=open]:fade-in motion-safe:duration-200 motion-safe:ease-out sm:p-8",
+          "fixed z-50 flex flex-col gap-6 overflow-y-auto overscroll-contain bg-popover p-6 wrap-anywhere text-popover-foreground shadow-xl data-[state=closed]:animate-out data-[state=closed]:fade-out data-[state=open]:animate-in data-[state=open]:fade-in motion-safe:duration-200 motion-safe:ease-out sm:p-8",
           panels[side],
           className,
         )}
@@ -51,7 +51,7 @@ export function DialogHeader({ className, ...props }: ComponentProps<"div">) {
 export function DialogFooter({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("mt-auto flex flex-col gap-3 sm:flex-row sm:justify-end", className)}
+      className={cn("mt-auto flex flex-col flex-wrap gap-3 sm:flex-row sm:justify-end", className)}
       {...props}
     />
   );

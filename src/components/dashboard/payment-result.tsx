@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useDashboardAccount } from "@/components/auth/dashboard-guard";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, CircleAlert, Clock3, CreditCard } from "lucide-react";
 
@@ -15,8 +16,9 @@ import {
 const paymentsPath = "/dashboard/customer/payments";
 
 export function PaymentResult({ transactionId }: { transactionId?: string }) {
+  const account = useDashboardAccount();
   const payment = useQuery({
-    queryKey: ["customer-payment-result", transactionId],
+    queryKey: ["customer-payment-result", account.user.id, transactionId],
     queryFn: ({ signal }) =>
       transactionId ? getCustomerPaymentByTransactionId(transactionId, signal) : null,
     enabled: Boolean(transactionId),
@@ -65,7 +67,7 @@ export function PaymentResult({ transactionId }: { transactionId?: string }) {
 
   return (
     <main className="mx-auto max-w-2xl">
-      <p className="text-xs font-bold tracking-[0.16em] text-[#7b8b80] uppercase">
+      <p className="text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">
         Customer workspace
       </p>
       <section
@@ -78,7 +80,7 @@ export function PaymentResult({ transactionId }: { transactionId?: string }) {
           <Icon aria-hidden="true" className="size-6" />
         </div>
         <h1 className="mt-5 font-heading text-2xl font-semibold text-[#23372f]">{title}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-[#748078]">{description}</p>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
         {payment.isError && (
           <p role="alert" className="mt-4 text-sm text-rose-800">
             {payment.error instanceof CustomerDashboardError
@@ -89,23 +91,23 @@ export function PaymentResult({ transactionId }: { transactionId?: string }) {
         {data && (
           <dl className="mt-6 grid gap-4 rounded-xl bg-[#f7f8f6] p-4 sm:grid-cols-2">
             <div>
-              <dt className="text-xs font-semibold text-[#78837d]">Amount</dt>
+              <dt className="text-xs font-semibold text-muted-foreground">Amount</dt>
               <dd className="mt-1 text-sm font-semibold text-[#34473c]">
                 {formatPrice(data.amountMinor)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold text-[#78837d]">Transaction reference</dt>
+              <dt className="text-xs font-semibold text-muted-foreground">Transaction reference</dt>
               <dd className="mt-1 text-sm font-semibold break-all text-[#34473c]">
                 {data.reference ?? data.merchantTransactionId ?? "—"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold text-[#78837d]">Verified status</dt>
+              <dt className="text-xs font-semibold text-muted-foreground">Verified status</dt>
               <dd className="mt-1 text-sm font-semibold text-[#34473c]">{data.status}</dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold text-[#78837d]">Booking</dt>
+              <dt className="text-xs font-semibold text-muted-foreground">Booking</dt>
               <dd className="mt-1 text-sm font-semibold text-[#34473c]">
                 <Link
                   href={`/dashboard/customer/bookings/${encodeURIComponent(data.bookingId)}`}

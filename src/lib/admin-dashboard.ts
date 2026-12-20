@@ -193,34 +193,6 @@ async function readPage<T>(path: string, schema: z.ZodType<T>, signal?: AbortSig
   return z.object({ data: z.array(schema), meta: pageMeta }).parse(await response.json());
 }
 
-export async function getAdminOverview(signal?: AbortSignal) {
-  const analytics = z.object({
-    scope: z.literal("Admin"),
-    bookingCount: z.int().nonnegative(),
-    customerCount: z.int().nonnegative(),
-    managerCount: z.int().nonnegative(),
-    packageCount: z.int().nonnegative(),
-    grossReceivedMinor: z.string().regex(/^\d+$/),
-    refundedMinor: z.string().regex(/^\d+$/),
-    netMinor: z.string().regex(/^\d+$/),
-    successfulCount: z.int().nonnegative(),
-    outstandingCount: z.int().nonnegative(),
-    outstandingMinor: z.string().regex(/^\d+$/),
-    statusCounts: z.record(z.string(), z.int().nonnegative()),
-    recent: z.array(
-      z.object({
-        id: z.string(),
-        reference: z.string(),
-        packageName: z.string(),
-        eventDate: z.string(),
-        bookingStatus: z.string(),
-        paymentStatus: z.string(),
-      }),
-    ),
-  });
-  return readData("/analytics/overview", analytics, signal);
-}
-
 export async function listAdminUsers(options: {
   role?: AdminUser["role"];
   active?: boolean;
@@ -320,6 +292,13 @@ export async function moderateAdminPackage(
     visibility?: AdminPackage["visibility"];
     moderation?: AdminPackage["moderation"];
     archived?: true;
+    featured?: boolean;
+    correction?: {
+      name: string;
+      description: string;
+      additionalInfo: string;
+      menu: { itemId: string; name: string; description: string; foodCategory: string }[];
+    };
     reason: string;
   },
 ) {
@@ -342,6 +321,7 @@ export async function moderateAdminPackage(
 }
 
 export async function listAdminBookings(options: {
+  awaitingPayment?: boolean;
   search?: string;
   managerId?: string;
   eventDate?: string;
@@ -354,6 +334,7 @@ export async function listAdminBookings(options: {
     search: options.search?.trim(),
     managerId: options.managerId,
     eventDate: options.eventDate,
+    awaitingPayment: options.awaitingPayment || undefined,
     bookingStatus: options.bookingStatus,
     paymentStatus: options.paymentStatus,
     page: String(options.page ?? 1),

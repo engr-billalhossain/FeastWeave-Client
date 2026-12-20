@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { EmailSettings } from "@/components/auth/email-settings";
 import { useDashboardAccount } from "@/components/auth/dashboard-guard";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -30,7 +31,7 @@ function PanelHeading({ title, description }: { title: string; description: stri
   return (
     <div className="border-b border-[#edf0eb] px-5 py-5 sm:px-6">
       <h2 className="font-heading text-base font-semibold text-[#23372f]">{title}</h2>
-      <p className="mt-1 text-sm text-[#78837d]">{description}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
     </div>
   );
 }
@@ -70,10 +71,13 @@ export function ManagerProfile() {
   if (profile.isError)
     return <RetryPanel error={profile.error} retry={() => void profile.refetch()} />;
   return (
-    <ManagerProfileForms
-      key={`${profile.data.user.id}:${profile.data.version}`}
-      profile={profile.data}
-    />
+    <>
+      <ManagerProfileForms
+        key={`${profile.data.user.id}:${profile.data.version}`}
+        profile={profile.data}
+      />
+      <EmailSettings />
+    </>
   );
 }
 
@@ -91,6 +95,7 @@ function ManagerProfileForms({ profile }: { profile: ManagerProfile }) {
   );
   const [businessPhone, setBusinessPhone] = useState(profile.business?.phone ?? "");
   const [businessAddress, setBusinessAddress] = useState(profile.business?.address ?? "");
+  const [businessPhoto, setBusinessPhoto] = useState<File | null>();
 
   const personalErrors = useMemo(
     () => ({
@@ -106,12 +111,24 @@ function ManagerProfileForms({ profile }: { profile: ManagerProfile }) {
   const businessErrors = useMemo(
     () => ({
       name:
-        businessName.trim().length < 2 || businessName.trim().length > 120
-          ? "Business name must be between 2 and 120 characters."
+        businessName.trim().length < 2 || businessName.trim().length > 160
+          ? "Business name must be between 2 and 160 characters."
           : "",
-      description: businessDescription.trim().length > 2000 ? "Use 2,000 characters or fewer." : "",
-      phone: businessPhone.trim().length > 32 ? "Use 32 characters or fewer." : "",
-      address: businessAddress.trim().length > 500 ? "Use 500 characters or fewer." : "",
+      description: !businessDescription.trim()
+        ? "Enter a description."
+        : businessDescription.trim().length > 3000
+          ? "Use 3,000 characters or fewer."
+          : "",
+      phone: !businessPhone.trim()
+        ? "Enter a business phone."
+        : businessPhone.trim().length > 32
+          ? "Use 32 characters or fewer."
+          : "",
+      address: !businessAddress.trim()
+        ? "Enter a business address."
+        : businessAddress.trim().length > 500
+          ? "Use 500 characters or fewer."
+          : "",
     }),
     [businessName, businessDescription, businessPhone, businessAddress],
   );
@@ -125,7 +142,10 @@ function ManagerProfileForms({ profile }: { profile: ManagerProfile }) {
     },
     onSuccess: (updated) => {
       setPhoto(undefined);
-      queries.setQueryData(["manager-profile", account.user.id], updated);
+      queries.setQueryData(["manager-profile", account.user.id], {
+        ...updated,
+        business: profile.business,
+      });
       void queries.invalidateQueries({ queryKey: ["dashboard", account.user.id] });
       void refreshViewer();
       toast.success("Your personal profile has been updated.");
@@ -133,14 +153,20 @@ function ManagerProfileForms({ profile }: { profile: ManagerProfile }) {
     onError: (error: Error) => toast.error(error.message || "Couldn’t save your personal profile."),
   });
   const saveBusiness = useMutation({
-    mutationFn: () =>
-      updateManagerBusiness(profile.business?.version ?? profile.version, {
+    mutationFn: async () => {
+      const imageId = businessPhoto
+        ? (await uploadImage(businessPhoto, "business")).id
+        : businessPhoto;
+      return updateManagerBusiness(profile.business?.version ?? profile.version, {
         name: businessName,
         description: businessDescription,
         phone: businessPhone,
         address: businessAddress,
-      }),
+        imageId,
+      });
+    },
     onSuccess: () => {
+      setBusinessPhoto(undefined);
       toast.success("Your business information has been updated.");
       void queries.invalidateQueries({ queryKey: ["manager-profile", account.user.id] });
       void queries.invalidateQueries({ queryKey: ["dashboard", account.user.id] });
@@ -152,13 +178,13 @@ function ManagerProfileForms({ profile }: { profile: ManagerProfile }) {
   return (
     <div className="space-y-6">
       <header className="mb-1">
-        <p className="text-xs font-bold tracking-[0.16em] text-[#7b8b80] uppercase">
+        <p className="text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">
           Manager workspace
         </p>
         <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-0.04em] text-[#23372f] sm:text-[2.4rem]">
           Profile
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#748078]">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
           Keep your personal contact details and catering business information up to date.
         </p>
       </header>
@@ -209,7 +235,7 @@ function ManagerProfileForms({ profile }: { profile: ManagerProfile }) {
                 aria-readonly="true"
                 className="bg-[#f7f8f6]"
               />
-              <span className="block text-xs font-normal text-[#78837d]">
+              <span className="block text-xs font-normal text-muted-foreground">
                 Email changes require identity verification.
               </span>
             </label>
@@ -269,6 +295,13 @@ function ManagerProfileForms({ profile }: { profile: ManagerProfile }) {
             if (!businessInvalid && !saveBusiness.isPending) saveBusiness.mutate();
           }}
         >
+          <PhotoPicker
+            key={profile.business?.version}
+            label="Business photo"
+            current={profile.business?.image}
+            disabled={saveBusiness.isPending}
+            onChange={setBusinessPhoto}
+          />
           <div className="grid gap-5 sm:grid-cols-2">
             <label className="space-y-2 text-sm font-medium text-[#34473c] sm:col-span-2">
               Business name
@@ -290,14 +323,14 @@ function ManagerProfileForms({ profile }: { profile: ManagerProfile }) {
               <Textarea
                 value={businessDescription}
                 onChange={(event) => setBusinessDescription(event.target.value)}
-                maxLength={2000}
+                maxLength={3000}
                 aria-describedby="business-description-count"
               />
               <span
                 id="business-description-count"
-                className="block text-xs font-normal text-[#78837d]"
+                className="block text-xs font-normal text-muted-foreground"
               >
-                {businessDescription.length} of 2,000 characters
+                {businessDescription.length} of 3,000 characters
               </span>
               {businessErrors.description && (
                 <span className="block text-xs text-rose-700">{businessErrors.description}</span>

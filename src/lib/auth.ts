@@ -6,6 +6,7 @@ export const viewerSchema = z.object({
     id: z.string().min(1),
     name: z.string(),
     email: z.string(),
+    emailVerified: z.boolean().optional(),
     image: z.string().nullish(),
   }),
   session: z.object({ expiresAt: z.coerce.date() }),

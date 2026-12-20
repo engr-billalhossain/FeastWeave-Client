@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { PaymentDetails, paymentDate } from "./payment-details";
 import { useQuery } from "@tanstack/react-query";
 import { CircleDollarSign, CreditCard, Search } from "lucide-react";
 
@@ -72,10 +73,17 @@ export function ManagerPayments() {
     queryFn: ({ signal }) => listManagerPayments({ page, pageSize, search: term, signal }),
     retry: false,
   });
+  const [balancePage, setBalancePage] = useState(1);
   const awaiting = useQuery({
-    queryKey: ["manager-awaiting-payment", user.id],
+    queryKey: ["manager-awaiting-payment", user.id, balancePage],
     queryFn: ({ signal }) =>
-      listManagerBookings({ view: "events", page: 1, pageSize: 10, awaitingPayment: true, signal }),
+      listManagerBookings({
+        view: "events",
+        page: balancePage,
+        pageSize: 10,
+        awaitingPayment: true,
+        signal,
+      }),
     retry: false,
   });
   const error = summary.error ?? payments.error ?? awaiting.error;
@@ -94,13 +102,13 @@ export function ManagerPayments() {
   return (
     <div>
       <header className="mb-7">
-        <p className="text-xs font-bold tracking-[0.16em] text-[#7b8b80] uppercase">
+        <p className="text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">
           Manager workspace
         </p>
         <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-0.04em] text-[#23372f] sm:text-[2.4rem]">
           Payment history
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#748078]">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
           Review verified receipts, refunds, and completed events with balances due.
         </p>
       </header>
@@ -139,7 +147,7 @@ export function ManagerPayments() {
             <p className="mt-3 font-heading text-2xl font-semibold text-[#23372f]">
               {metric.value}
             </p>
-            <p className="mt-1 text-xs text-[#78837d]">{metric.note}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{metric.note}</p>
           </section>
         ))}
       </div>
@@ -172,7 +180,7 @@ export function ManagerPayments() {
             <h2 className="font-heading text-base font-semibold text-[#23372f]">
               Completed bookings awaiting payment
             </h2>
-            <p className="mt-1 text-sm text-[#78837d]">
+            <p className="mt-1 text-sm text-muted-foreground">
               Customer balances use the immutable booking total.
             </p>
           </div>
@@ -186,8 +194,14 @@ export function ManagerPayments() {
                   <p className="font-semibold text-[#34473c]">
                     {booking.customer?.name ?? booking.customerName ?? "Customer"}
                   </p>
-                  <p className="mt-1 text-xs text-[#78837d]">
-                    {booking.reference} · {booking.snapshot.name} · {formatDate(booking.eventDate)}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    <Link
+                      className="font-semibold underline"
+                      href={"/dashboard/manager/bookings/" + booking.id}
+                    >
+                      {booking.reference} · {booking.snapshot.name} ·{" "}
+                      {formatDate(booking.eventDate)}
+                    </Link>
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -201,9 +215,33 @@ export function ManagerPayments() {
               </li>
             ))}
           </ul>
-          <div className="border-t border-[#edf0eb] px-5 py-3 text-xs text-[#78837d]">
+          <div className="border-t border-[#edf0eb] px-5 py-3 text-xs text-muted-foreground">
+            {awaiting.data.meta.totalPages > 1 && (
+              <nav
+                aria-label="Outstanding pages"
+                className="mb-3 flex flex-wrap items-center gap-3"
+              >
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={balancePage === 1}
+                  onClick={() => setBalancePage(balancePage - 1)}
+                >
+                  Previous
+                </Button>
+                Page {balancePage} of {awaiting.data.meta.totalPages}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={balancePage >= awaiting.data.meta.totalPages}
+                  onClick={() => setBalancePage(balancePage + 1)}
+                >
+                  Next
+                </Button>
+              </nav>
+            )}
             <Link
-              href="/dashboard/manager/bookings"
+              href="/dashboard/manager/events"
               className="font-semibold text-forest hover:underline"
             >
               Open booking workspace
@@ -224,7 +262,7 @@ export function ManagerPayments() {
         <div className="flex flex-col gap-4 border-b border-[#edf0eb] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
             <h2 className="font-heading text-base font-semibold text-[#23372f]">Transactions</h2>
-            <p className="mt-1 text-sm text-[#78837d]">
+            <p className="mt-1 text-sm text-muted-foreground">
               {payments.data?.meta.total ?? "—"} payment attempts
             </p>
           </div>
@@ -265,13 +303,13 @@ export function ManagerPayments() {
                 {rows.map((payment) => (
                   <TableRow key={payment.id}>
                     <TableCell className="font-semibold">
-                      {payment.reference ?? payment.merchantTransactionId ?? payment.id}
+                      <PaymentDetails payment={payment} role="manager" />
                     </TableCell>
                     <TableCell>
                       <span className="block font-medium text-[#34473c]">
                         {customerName(payment)}
                       </span>
-                      <span className="mt-1 block text-xs text-[#78837d]">
+                      <span className="mt-1 block text-xs text-muted-foreground">
                         {payment.bookingReference ?? payment.bookingId}
                         {payment.packageName ? ` · ${payment.packageName}` : ""}
                       </span>
@@ -285,9 +323,7 @@ export function ManagerPayments() {
                         {payment.status}
                       </span>
                     </TableCell>
-                    <TableCell>
-                      {payment.createdAt ? formatDate(payment.createdAt.slice(0, 10)) : "—"}
-                    </TableCell>
+                    <TableCell>{paymentDate(payment.createdAt)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -297,7 +333,7 @@ export function ManagerPayments() {
                 aria-label="Payment history pages"
                 className="flex items-center justify-between border-t border-[#edf0eb] px-5 py-4"
               >
-                <p className="text-xs text-[#78837d]">
+                <p className="text-xs text-muted-foreground">
                   Page {page} of {totalPages}
                 </p>
                 <div className="flex gap-2">

@@ -18,6 +18,7 @@ const notificationPageSchema = z.object({
       pageSize: z.int().positive(),
       total: z.int().nonnegative(),
       totalPages: z.int().nonnegative(),
+      unreadTotal: z.int().nonnegative().optional(),
     })
     .optional(),
 });
@@ -55,8 +56,8 @@ async function responseFor(path: string, options: Parameters<typeof dashboardReq
   return result.response;
 }
 
-export async function getNotifications(signal?: AbortSignal, unread = false) {
-  const params = new URLSearchParams({ page: "1", pageSize: unread ? "1" : "10" });
+export async function getNotifications(signal?: AbortSignal, unread = false, page = 1) {
+  const params = new URLSearchParams({ page: String(page), pageSize: unread ? "1" : "10" });
   if (unread) params.set("unread", "true");
   const response = await responseFor("/notifications?" + params, { signal });
   return notificationPageSchema.parse(await response.json());

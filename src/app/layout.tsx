@@ -7,11 +7,25 @@ import "@fontsource-variable/playfair-display/wght-italic.css";
 import "./globals.css";
 
 import { Providers } from "./providers";
+import { publicSite } from "@/lib/site-origin";
+import banquet from "@/assets/home/banquet.webp";
 
+const title = "FeastWeave | Event Catering";
+const description =
+  "Find local caterers, compare menus and plan your next event with clear pricing per guest.";
+const image = {
+  url: banquet.src,
+  width: banquet.width,
+  height: banquet.height,
+  alt: "A catered banquet table",
+};
 export const metadata: Metadata = {
-  title: "FeastWeave | Event Catering",
-  description:
-    "Find local caterers, compare menus and plan your next event with clear pricing per guest.",
+  metadataBase: publicSite,
+  title,
+  description,
+  applicationName: "FeastWeave",
+  openGraph: { type: "website", siteName: "FeastWeave", title, description, images: [image] },
+  twitter: { card: "summary_large_image", title, description, images: [image] },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

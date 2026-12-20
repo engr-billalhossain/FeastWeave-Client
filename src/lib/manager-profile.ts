@@ -4,6 +4,7 @@ import { dashboardRequest } from "./dashboard-account";
 const businessSchema = z
   .object({
     version: z.int().positive().optional(),
+    authorized: z.boolean().optional(),
     name: z.string().optional(),
     description: z.string().optional(),
     phone: z.string().nullable().optional(),
@@ -76,7 +77,7 @@ export async function updateManagerPersonalProfile(
       name: fields.name.trim(),
       phone: fields.phone.trim(),
       address: fields.address.trim(),
-      imageId: fields.imageId,
+      ...(fields.imageId !== undefined && { imageId: fields.imageId }),
     },
   });
   return z.object({ data: managerProfileSchema }).parse(await response.json()).data;
@@ -84,9 +85,15 @@ export async function updateManagerPersonalProfile(
 
 export async function updateManagerBusiness(
   version: number,
-  fields: { name: string; description: string; phone: string; address: string },
+  fields: {
+    name: string;
+    description: string;
+    phone: string;
+    address: string;
+    imageId?: string | null;
+  },
 ) {
-  await responseFor("/me/business", {
+  const response = await responseFor("/me/business", {
     method: "PATCH",
     version,
     body: {
@@ -94,6 +101,10 @@ export async function updateManagerBusiness(
       description: fields.description.trim(),
       phone: fields.phone.trim(),
       address: fields.address.trim(),
+      ...(fields.imageId !== undefined && { imageId: fields.imageId }),
     },
   });
+  return z
+    .object({ data: managerProfileSchema.shape.business.unwrap() })
+    .parse(await response.json()).data;
 }

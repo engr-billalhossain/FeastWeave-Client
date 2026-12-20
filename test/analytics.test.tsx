@@ -12,6 +12,7 @@ vi.mock("@/lib/dashboard-account", () => ({ dashboardRequest: api.request }));
 vi.mock("@/components/auth/dashboard-guard", () => ({ useDashboardAccount: api.account }));
 
 const admin: DashboardAccount = {
+  profileId: "profile-admin",
   role: "Admin",
   active: true,
   user: { id: "a1", name: "Sam", email: "sam@example.test" },

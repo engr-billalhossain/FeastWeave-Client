@@ -76,6 +76,7 @@ test("profile and business updates use the current versions and owned media IDs"
     description: " Seasonal catering ",
     phone: " 01800000000 ",
     address: " Dhaka ",
+    imageId: "owned-business-image",
   });
   expect(request).toHaveBeenLastCalledWith("/me/business", {
     method: "PATCH",
@@ -85,6 +86,7 @@ test("profile and business updates use the current versions and owned media IDs"
       description: "Seasonal catering",
       phone: "01800000000",
       address: "Dhaka",
+      imageId: "owned-business-image",
     },
   });
 });

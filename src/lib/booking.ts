@@ -65,7 +65,11 @@ export function bookingSchema(offer: Pick<PackageDetails, "minGuests" | "unitPri
       contact: z
         .string()
         .trim()
-        .regex(/^\+?[0-9][0-9 ()-]{5,30}[0-9]$/, "Enter a valid contact number."),
+        .regex(/^\+?[0-9][0-9 ()-]{5,30}[0-9]$/, "Enter a valid contact number.")
+        .refine((value) => {
+          const digits = value.replace(/\D/g, "").length;
+          return digits >= 7 && digits <= 15;
+        }, "Use 7 to 15 digits."),
       specialRequirements: z.string().trim().max(2000, "Use 2,000 characters or fewer."),
     })
     .superRefine((values, context) => {
@@ -74,7 +78,13 @@ export function bookingSchema(offer: Pick<PackageDetails, "minGuests" | "unitPri
         context.addIssue({
           code: "custom",
           path: ["guestCount"],
-          message: "Enter a smaller guest count.",
+          message: "Choose a guest count that keeps the total at or below BDT 500,000.",
+        });
+      } else if (guests >= offer.minGuests && guests * offer.unitPriceMinor < 1000) {
+        context.addIssue({
+          code: "custom",
+          path: ["guestCount"],
+          message: "The minimum payment is BDT 10.",
         });
       } else if (guests < offer.minGuests) {
         context.addIssue({
@@ -88,8 +98,8 @@ export function bookingSchema(offer: Pick<PackageDetails, "minGuests" | "unitPri
 
 export type BookingFields = z.input<ReturnType<typeof bookingSchema>>;
 
-function maxGuests(unitPriceMinor: number) {
-  return Math.min(2147483647, Math.floor(Number.MAX_SAFE_INTEGER / unitPriceMinor));
+export function maxGuests(unitPriceMinor: number) {
+  return Math.floor(50_000_000 / unitPriceMinor);
 }
 
 export function estimateTotal(
@@ -100,6 +110,7 @@ export function estimateTotal(
   const valid =
     Number.isSafeInteger(count) &&
     count >= offer.minGuests &&
+    count * offer.unitPriceMinor >= 1000 &&
     count <= maxGuests(offer.unitPriceMinor);
   return { count, valid, total: valid ? count * offer.unitPriceMinor : 0 };
 }
@@ -125,6 +136,8 @@ export const bookingResultSchema = z.object({
   guestCount: z.int().positive(),
   venue: z.string(),
   canPay: z.boolean(),
+  activeAttemptId: z.string().nullish(),
+  reconciliationRequired: z.boolean().optional(),
   actions: z.array(z.string()),
   snapshot: z.object({
     name: z.string(),

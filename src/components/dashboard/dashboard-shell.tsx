@@ -105,14 +105,7 @@ function NotificationMenu() {
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
   });
-  const unreadNotifications = useQuery({
-    queryKey: ["notifications-unread", account.user.id],
-    queryFn: ({ signal }) => getNotifications(signal, true),
-    retry: false,
-    staleTime: 10_000,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
-  });
+
   const markRead = useMutation({
     mutationFn: (id: string) => markNotificationRead(id),
     onSuccess: ({ id, readAt }) => {
@@ -124,14 +117,12 @@ function NotificationMenu() {
             }
           : current,
       );
-      void queries.invalidateQueries({
-        queryKey: ["notifications-unread", account.user.id],
-      });
+      void queries.invalidateQueries({ queryKey: key });
     },
     onError: (error: Error) => toast.error(error.message || "Couldn’t update the notification."),
   });
   const unreadCount =
-    unreadNotifications.data?.meta?.total ??
+    notifications.data?.meta?.unreadTotal ??
     notifications.data?.data.filter((item) => !item.readAt).length ??
     0;
 
@@ -169,6 +160,16 @@ function NotificationMenu() {
               {unreadCount} unread
             </span>
           </div>
+          {account.role !== "Admin" && (
+            <Menu.Item asChild>
+              <Link
+                className="block rounded-xl px-3 py-2 text-sm font-semibold text-forest hover:bg-secondary"
+                href={dashboardPaths[account.role] + "/messages"}
+              >
+                View all messages
+              </Link>
+            </Menu.Item>
+          )}
           <Menu.Separator className="my-1 h-px bg-[#edf0eb]" />
           {notifications.isPending ? (
             <div role="status" className="px-3 py-7 text-center text-sm text-[#68766e]">
@@ -201,7 +202,7 @@ function NotificationMenu() {
             </div>
           ) : (
             <div className="px-3 py-7 text-center">
-              <span className="mx-auto grid size-10 place-items-center rounded-full bg-[#f3f5f1] text-[#718078]">
+              <span className="mx-auto grid size-10 place-items-center rounded-full bg-[#f3f5f1] text-muted-foreground">
                 <Bell aria-hidden="true" className="size-4" />
               </span>
               <p className="mt-3 text-sm font-medium text-[#4c5c53]">You’re all caught up</p>
@@ -226,6 +227,8 @@ function NotificationItem({
   onRead: () => void;
 }) {
   const unread = !item.readAt;
+  const account = useDashboardAccount();
+  const router = useRouter();
   return (
     <Menu.Item
       disabled={busy && unread}
@@ -233,8 +236,8 @@ function NotificationItem({
         if (unread) {
           event.preventDefault();
           if (!busy) onRead();
-        } else {
-          event.preventDefault();
+        } else if (account.role !== "Admin") {
+          router.push(dashboardPaths[account.role] + "/bookings/" + item.bookingId);
         }
       }}
       aria-label={`${item.summary}${unread ? ", unread. Select to mark as read." : ", read."}`}
@@ -246,12 +249,14 @@ function NotificationItem({
       />
       <span className="min-w-0 flex-1">
         <span className="block text-sm leading-snug text-[#34473c]">{item.summary}</span>
-        <span className="mt-1 block text-xs text-[#78837d]">
+        <span className="mt-1 block text-xs text-muted-foreground">
           {formatNotificationDate(item.createdAt)}
           {unread && <span className="ml-2 font-semibold text-[#387457]">Mark as read</span>}
         </span>
       </span>
-      {item.readAt && <Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-[#718078]" />}
+      {item.readAt && (
+        <Check aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
+      )}
     </Menu.Item>
   );
 }
@@ -341,13 +346,14 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <div className="flex min-h-dvh">
+      <div className="flex min-h-dvh print:block">
         <motion.aside
+          data-workspace-nav
           aria-label={`${account.role} workspace navigation`}
           initial={false}
           animate={{ width: collapsed ? 88 : 264 }}
           transition={{ duration: reduced ? 0 : 0.22, ease: "easeInOut" }}
-          className="sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-[#e7eae5] bg-white px-3 py-5 lg:flex"
+          className="sticky top-0 hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-[#e7eae5] bg-white px-3 py-5 lg:flex"
         >
           <div className={cn("flex h-12 items-center", collapsed ? "justify-center" : "px-2")}>
             <Link
@@ -374,16 +380,19 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <div className="mt-auto border-t border-[#edf0eb] pt-4">
             <div className={cn("mb-3 rounded-xl bg-[#f7f8f6] p-3", collapsed && "hidden")}>
               <p className="text-xs font-semibold text-[#46584c]">{account.role} workspace</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#7c8981]">
-                Your tools, thoughtfully organized.
-              </p>
+              <Link
+                href="/"
+                className="mt-1 inline-block text-sm font-medium text-forest hover:underline"
+              >
+                Return to FeastWeave
+              </Link>
             </div>
             <Button
               variant="ghost"
               onClick={() => setCollapsed((value) => !value)}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               className={cn(
-                "w-full justify-start rounded-xl text-[#718078]",
+                "w-full justify-start rounded-xl text-muted-foreground",
                 collapsed && "justify-center px-0",
               )}
             >
@@ -400,7 +409,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         </motion.aside>
 
         <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-[#e7eae5] bg-white/95 px-4 backdrop-blur-md sm:px-7 lg:px-9">
+          <header className="sticky top-0 z-30 flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-[#e7eae5] bg-white/95 px-4 backdrop-blur-md sm:px-7 lg:px-9 print:hidden">
             <div className="flex min-w-0 items-center gap-3">
               <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
                 <DrawerTrigger asChild>
@@ -461,7 +470,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
           <main
             id="main"
-            className="mx-auto w-full max-w-[1560px] flex-1 px-4 py-6 sm:px-7 sm:py-8 lg:px-9 lg:py-9"
+            className="mx-auto w-full max-w-[1560px] min-w-0 flex-1 px-4 py-6 wrap-anywhere sm:px-7 sm:py-8 lg:px-9 lg:py-9"
           >
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
@@ -475,7 +484,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               </motion.div>
             </AnimatePresence>
           </main>
-          <footer className="border-t border-[#e7eae5] px-4 py-4 text-center text-xs text-[#8a958e] sm:px-7 lg:px-9">
+          <footer className="border-t border-[#e7eae5] px-4 py-4 text-center text-xs text-muted-foreground sm:px-7 lg:px-9 print:hidden">
             <div className="mx-auto flex max-w-[1560px] items-center justify-between gap-3">
               <span>FeastWeave workspace</span>
               <span className="hidden sm:inline">Made for thoughtful gatherings</span>

@@ -2,7 +2,13 @@
 
 FeastWeave connects event organizers with catering businesses. Customers compare menus and request service at a fixed price per guest. Managers confirm availability and record delivery. Administrators manage access, moderate the catalogue and investigate booking or payment issues.
 
-**Project status** — Home, Catering Services, package details, About Us and Contact are available, with route-specific skeletons and custom 401, 404 and error screens. A floating FeastWeave Assistant recommends real public menus using deterministic guest and budget checks on Express and structured Gemini package selection. The Contact form validates name, email, topic and message, then prepares a draft in the visitor's email app; it never claims delivery because no message-delivery endpoint is configured. The marketplace supports debounced name search, category and price-per-guest filters, price sorting, pagination and a live result count, with every filter reflected in the URL. The homepage uses the [public catalogue endpoints](docs/engineering/api-contracts.md#catalogue) for featured menus, categories and approved feedback. Login, registration, session-aware navigation and role-specific dashboards use Better Auth. Customers can request bookings, pay the immutable full balance for completed bookings through sandbox SSLCOMMERZ checkout, and review verified outcomes. Managers can inspect transaction history and completed unpaid balances. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns MongoDB, authorization, gateway verification and settlement.
+**Project status** — Home, Catering Services, package details, About Us and Contact are available, with route-specific skeletons and custom 401, 404 and error screens. A floating FeastWeave Assistant recommends real public menus using deterministic guest and budget checks on Express and structured Gemini package selection. The Contact form validates name, email, topic and message, then prepares a draft in the visitor's email app; it never claims delivery because no message-delivery endpoint is configured. The marketplace supports debounced name search, category and price-per-guest filters, price sorting, pagination and a live result count, with every filter reflected in the URL. The homepage uses the [public catalogue endpoints](docs/engineering/api-contracts.md#catalogue) for featured menus, categories and approved feedback. Login, registration, session-aware navigation and role-specific dashboards use Better Auth. Customers can request bookings, receive persistent in-app notifications, review eligible completed and paid bookings, and pay the immutable full balance through sandbox SSLCOMMERZ checkout. Customers and managers can edit personal profiles; managers can also maintain business details and an owned business photo. The server verifies ownership, booking transitions and payments. No live deployment or payment success is implied by local tests.
+
+## Release review
+
+Read the [audit, role matrix and verification results](docs/delivery/release-audit.md) and [deployment guide](docs/delivery/deployment.md). Copy [.env.example](.env.example) for a local setup. Set `SITE_ORIGIN` to the canonical browser origin for shared links, sitemap and robots metadata. Configuration changes require a new client build.
+
+Customer workspaces include saved menus, message history and printable summaries for accepted events. Managers have a monthly calendar, grouped service events, payment details and published reviews. Admins can publish consented reviews, correct text without repricing, manage featured packages and inspect outstanding balances. Use the server's one-time `db:admin` command to enroll the first verified operator. Configure Resend for password recovery, address verification and email changes.
 
 ## Local development
 
@@ -43,7 +49,7 @@ Install the updated **FeastWeave Server** dependencies with `npm ci` on a fresh 
 
 Set both Resend variables together. For a test sent only to the email address of the Resend account, [Resend allows `onboarding@resend.dev`](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain). Keep `CLIENT_ORIGIN` equal to the browser origin, normally `http://localhost:3000` in development. Use the public HTTPS origin in production.
 
-- **Photos** can be selected during email registration, in [Customer profile](http://localhost:3000/dashboard/customer/profile), in the [Manager package editor](http://localhost:3000/dashboard/manager/packages) for covers and dishes, and in [Admin categories](http://localhost:3000/dashboard/admin/categories). Use a still JPEG, PNG or WebP up to 10 MB and 40 megapixels. ImgBB links are publicly viewable. Removing a photo detaches it from the form or record and leaves the hosted file intact.
+- **Photos** can be selected during email registration, in [Customer profile](http://localhost:3000/dashboard/customer/profile), in [Manager profile](http://localhost:3000/dashboard/manager/profile) for personal and business photos, in the [Manager package editor](http://localhost:3000/dashboard/manager/packages) for covers and dishes, and in [Admin categories](http://localhost:3000/dashboard/admin/categories). Use a still JPEG, PNG or WebP up to 10 MB and 40 megapixels. ImgBB links are publicly viewable. Removing a photo detaches it from the form or record and leaves the hosted file intact.
 - **Password recovery** starts at [Forgot password?](http://localhost:3000/forgot-password) on Login. The email link works once for 30 minutes. After a successful reset, all previous sessions end and the account receives a confirmation email.
 
 Run `npm test -- test/auth.test.tsx test/media.test.tsx` here and `npm run test:db` in the server. These tests simulate provider responses. Live checks require the settings above.
@@ -87,6 +93,10 @@ For [MongoDB setup and development data](docs/engineering/data-model.md#setup-an
 | `npm run lint`                            | Check TypeScript, Next.js and React Hooks rules |
 | `npm run format` / `npm run format:check` | Apply or check Prettier formatting              |
 
+### Browser end-to-end tests
+
+Run `npm run test:e2e` from this repository when the companion FeastWeave Server checkout is at `..\FeastWeave Server`. The Playwright web servers use a fresh in-memory MongoDB replica set with synthetic data; they do not use the development database or real provider credentials. Install Chromium once with `npm exec -- playwright install chromium`. Set `FEASTWEAVE_SERVER_DIR` if the server checkout is elsewhere. The suite covers guest returns, private account persistence, saving menus, customer submission, manager acceptance and delivery, payment history, admin correction, dashboard routes, keyboard access and responsive widths. It generates throwaway credentials at runtime and disables trace capture to avoid recording sign-in material. Hosted checkout and provider delivery require separate sandbox checks.
+
 ## Client structure
 
 - `src/app/` contains the Next.js App Router layout, page, Tailwind CSS theme, TanStack Query provider, Motion preferences and Sonner notifications.
@@ -112,11 +122,11 @@ For [MongoDB setup and development data](docs/engineering/data-model.md#setup-an
 | Engineering | [System architecture](docs/engineering/architecture.md)     | [HTTP API](docs/engineering/api-contracts.md) · [MongoDB data model](docs/engineering/data-model.md)                                                   |
 | Delivery    | [Implementation plan](docs/delivery/implementation-plan.md) | [Test coverage](docs/delivery/test-coverage.md) · [Test plan](docs/delivery/test-plan.md)                                                              |
 
-## Planned architecture
+## Implemented architecture
 
 - **Web client** — Next.js App Router, TypeScript, Tailwind CSS and shadcn/ui. Public pages share a catalogue with the customer workspace. Each role has its own dashboard.
 - **API and data** — Express, TypeScript and MongoDB. Better Auth handles sign-in. The API checks the current role and record ownership, calculates booking totals and verifies payments.
-- **Integrations** — Google for sign-in, ImgBB for images, Resend for password recovery, SSLCOMMERZ for hosted checkout and Gemini for recommendations from the published catalogue.
+- **Integrations** — Google sign-in, ImgBB image processing, Resend password recovery, SSLCOMMERZ hosted checkout and Gemini recommendations grounded in published catalogue data. Provider-backed actions still require separately configured credentials and manual verification.
 
 ## Working on a feature
 

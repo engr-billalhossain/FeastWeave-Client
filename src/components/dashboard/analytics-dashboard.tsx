@@ -258,7 +258,7 @@ function RecentBookings({ report }: { report: Overview }) {
             className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
           >
             <div className="min-w-0">
-              {report.scope === "Customer" ? (
+              {report.scope !== "Admin" ? (
                 <Link
                   href={href + "/" + row.id}
                   className="font-semibold wrap-anywhere text-primary hover:underline"

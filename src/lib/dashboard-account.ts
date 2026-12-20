@@ -7,13 +7,14 @@ import { authClient } from "./auth-client";
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1";
 const accountSchema = viewerSchema.pick({ user: true, role: true }).extend({
   active: z.literal(true),
+  profileId: z.string().min(1),
 });
 const responseSchema = z.object({ data: accountSchema });
 export type DashboardAccount = z.infer<typeof accountSchema>;
 
 export type DashboardRequest = {
   signal?: AbortSignal;
-  method?: "POST" | "PATCH" | "DELETE";
+  method?: "POST" | "PUT" | "PATCH" | "DELETE";
   body?: object | FormData;
   version?: number;
   idempotencyKey?: string;
@@ -23,7 +24,9 @@ export type DashboardRequest = {
 // expired or its authorization version changed. Renew once through the cookie.
 export async function dashboardRequest(path: string, options: DashboardRequest = {}) {
   const { signal, method, body, version, idempotencyKey } = options;
-  const limit = AbortSignal.timeout(body instanceof FormData ? 60_000 : 10_000);
+  const limit = AbortSignal.timeout(
+    body instanceof FormData ? 60_000 : path.endsWith("/checkout") ? 25_000 : 10_000,
+  );
   const timeout = signal ? AbortSignal.any([signal, limit]) : limit;
   for (let attempt = 0; attempt < 2; attempt++) {
     const { data, error } = await authClient.token({
@@ -48,7 +51,7 @@ export async function dashboardRequest(path: string, options: DashboardRequest =
       signal: timeout,
     });
     if (response.status === 401) continue;
-    if (response.status === 403) return { status: "disabled" } as const;
+    if (response.status === 403 && path === "/me") return { status: "disabled" } as const;
     return { status: "response", response } as const;
   }
   // A live session with a failing API is not evidence that the user signed out.

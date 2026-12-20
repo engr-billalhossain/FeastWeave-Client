@@ -4,7 +4,7 @@ The catalogue describes what customers can book today. Each booking preserves th
 
 Use the [business rules](../product/business-rules.md) for permitted state changes and the [API contracts](api-contracts.md) for request and response formats.
 
-The [Express server](https://github.com/engr-billalhossain/FeastWeave-Server/tree/main/src/db) owns the official MongoDB Node.js driver, a shared connection pool and all domain writes. Next.js calls Express. This storage layer provides repositories for bookings, reviews and payment attempts. [Better Auth](api-contracts.md#identity-and-profiles) shares the MongoDB connection. Payment verification, background workers and the corresponding application routes are still planned.
+The [Express server](https://github.com/engr-billalhossain/FeastWeave-Server/tree/main/src/db) owns the official MongoDB Node.js driver, a shared connection pool and all domain writes. Next.js calls Express. This storage layer provides repositories for bookings, reviews and payment attempts. [Better Auth](api-contracts.md#identity-and-profiles) shares the MongoDB connection. The payment service verifies provider results and periodically reconciles open attempts within the configured merchant environment.
 
 ## Setup and verification
 
@@ -54,13 +54,17 @@ erDiagram
 ## Data conventions
 
 - Domain IDs and references use BSON ObjectId. Convert them to hexadecimal strings in HTTP responses. The one identity boundary is `profiles.userId`, which stores the opaque string returned as Better Auth's `user.id`. Each domain role refers to a profile ID.
-- Persist instants as UTC BSON dates. The event date is a validated local `YYYY-MM-DD` with `Asia/Dhaka`. New requests use the proposed future-day rule. Starting service requires the event date to have arrived.
-- Money uses BSON 64-bit integers in BDT minor units. Domain collection handles enable `useBigInt64`, and the server multiplies with JavaScript `bigint`. Rates and totals must be positive and at most `Number.MAX_SAFE_INTEGER`. Serialize them as integer minor units at the API boundary. Merchant-specific limits still need confirmation before live checkout.
+- Persist instants as UTC BSON dates. The event date is a validated local `YYYY-MM-DD` with `Asia/Dhaka`. New requests use the future-day rule. Starting service requires the event date to have arrived.
+- Money uses BSON 64-bit integers in BDT minor units. Domain collection handles enable `useBigInt64`, and the server multiplies with JavaScript `bigint`. Rates and totals must be positive and at most `Number.MAX_SAFE_INTEGER`. Serialize them as integer minor units at the API boundary. The API checks a BDT 10 to 500,000 total at booking and checkout. Reconfirm merchant-specific limits before enabling live payments.
 - `models.ts` defines document types. `validators.ts` combines strict BSON schemas with [cross-field checks](https://www.mongodb.com/docs/manual/core/schema-validation/specify-query-expression-rules/). `schema.ts` defines the exact index keys and ordering. MongoDB checks one document at a time. Repositories resolve references, check ownership and group related writes in a transaction.
 
 ## Identity and catalogue
 
 The [Better Auth MongoDB adapter](https://better-auth.com/docs/adapters/mongo) owns its models, field types and indexes. Express passes `mongodbAdapter(db, { client: db.client })` the same connected database with default BSON options. A user creation hook inserts a Customer profile once using `$setOnInsert`. Subsequent sign-ins read the current active profile by user ID. Setup and seed target only named domain collections. They never define or populate `user`, `session`, `account`, `verification`, `jwks` or plugin collections. Verify adapter indexes when enabling authentication.
+
+The directory projects a restricted display identity from the installed Mongo adapter. The identity helper writes only display fields and session expiry in domain transactions. Upgrading the adapter requires retesting the BSON references. Better Auth retains credential and verified-address handling.
+
+Each new booking also updates an optional `lastBookingId` on both profiles in the same transaction. This causes a conflicting role change to retry against current commitments. It adds two small writes to booking creation. The optional review `version` defaults to 1 for earlier records. Publication requires consent and a matching completed, paid booking. The private `savedPackages` collection has a unique customer/package pair and supports newest-first pagination. Archival leaves removable references without exposing hidden menu details.
 
 | Collection | Role and integrity rules | Indexes and access paths |
 | --- | --- | --- |

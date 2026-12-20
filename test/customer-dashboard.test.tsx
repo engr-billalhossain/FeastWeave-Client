@@ -13,7 +13,8 @@ const api = vi.hoisted(() => ({
 
 vi.mock("@/components/auth/dashboard-guard", () => ({
   useDashboardAccount: () => ({
-    user: { id: "customer-1", name: "Ava Guest", email: "ava@example.test" },
+    profileId: "customer-1",
+    user: { id: "auth-customer-1", name: "Ava Guest", email: "ava@example.test" },
   }),
 }));
 
@@ -27,6 +28,10 @@ vi.mock("@/lib/customer-dashboard", async (original) => {
   return {
     ...actual,
     getCustomerBooking: async () => api.booking,
+    getCustomerPayments: async () => ({
+      data: [],
+      meta: { page: 1, total: 0, totalPages: 0, pageSize: 10 },
+    }),
     createCustomerCheckout: api.checkout,
     submitCustomerReview: api.review,
   };
@@ -133,7 +138,7 @@ test("review form is limited to completed and paid bookings and submits validate
     expect(api.review).toHaveBeenCalledWith("0123456789abcdef01234567", {
       rating: 5,
       feedback: "Excellent food and service.",
-      publicationConsent: true,
+      publishConsent: true,
     }),
   );
   expect(await screen.findByText("Your review has been submitted. Thank you.")).toBeTruthy();

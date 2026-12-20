@@ -1,6 +1,6 @@
 # Test and release plan
 
-**Status** — The client and API have automated health tests. The API also has [MongoDB integration tests](../engineering/data-model.md#setup-and-verification) for the storage rules. The end-to-end scenarios below remain release targets. Use the [coverage map](test-coverage.md) to choose cases for a feature. Keep test results with the version and environment that produced them.
+**Local verification** is recorded in the [release audit](release-audit.md). Playwright runs Chromium against the client and Express with a disposable replica set and synthetic identities for all three roles. The API tests simulate external services. Provider sandbox and hosted checks remain independent release gates. Use the [coverage map](test-coverage.md) to select regression cases.
 
 ## Strategy
 
@@ -9,7 +9,7 @@
 | Unit | Booking state matrix, integer prices, date boundaries, input policies, payment eligibility, AI constraints | Parameterized results and boundary cases |
 | Integration | Express and Better Auth with an isolated MongoDB replica set, indexes, scoped queries, concurrent writes and reconciliation | Redacted requests, database assertions and aggregation comparisons |
 | Contract | Request validation, error bodies, version headers, scoped response fields, callback and API shapes | Client/server contract results and representative redacted examples |
-| UI and end-to-end | Three role sessions in separate browsers, mobile layouts, keyboard journey, real provider sandbox | Browser trace, screenshots and accessibility findings |
+| UI and end-to-end | Registration, role access, persisted requests and decisions, delivery stages, histories, moderation and viewport checks | Test output and redacted findings. Keep authenticated traces off. |
 | Release | Deployed client and API versions, deep links, HTTPS callback routing and provider configuration | Release identifiers, deployment checks and redacted transaction references |
 
 Use fast deterministic provider substitutes for failure injection and real sandbox checks for integration sign-off. Use isolated test accounts, synthetic addresses, non-sensitive images and a controlled clock. Never run concurrency or malformed-input tests against production. Do not make real charges as a routine test.

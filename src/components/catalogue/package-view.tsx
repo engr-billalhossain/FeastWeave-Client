@@ -13,6 +13,7 @@ import { BookingSummary, MobileBookingCta } from "./booking-summary";
 import { MenuSection } from "./menu-section";
 import { PackageGallery } from "./package-gallery";
 import { PackageSkeleton } from "./package-skeleton";
+import { SavePackage } from "./save-package";
 import { Retry } from "./retry";
 
 function Unavailable() {
@@ -86,6 +87,7 @@ function PackageDetail({ offer }: { offer: PackageDetails }) {
             <p className="eyebrow text-gold">{offer.category.name}</p>
             <h1 className="mt-3 editorial text-4xl wrap-anywhere sm:text-5xl">{offer.name}</h1>
             <p className="mt-5 max-w-2xl leading-relaxed text-muted-foreground">{offer.summary}</p>
+            <SavePackage id={offer.id} />
             <dl className="mt-7 flex flex-wrap gap-x-10 gap-y-5 border-y py-5">
               <div>
                 <dt className="eyebrow text-[10px] text-muted-foreground">Category</dt>

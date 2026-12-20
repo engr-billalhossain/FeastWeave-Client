@@ -20,6 +20,8 @@ const attempt = z.object({
   id: z.string(),
   bookingId: z.string(),
   reference: z.string().optional(),
+  bookingReference: z.string().optional(),
+  providerReference: z.string().nullable().optional(),
   merchantTransactionId: z.string().optional(),
   amountMinor: z.int().nonnegative(),
   currency: z.literal("BDT").optional(),
@@ -31,6 +33,7 @@ const attempt = z.object({
   refundedAt: z.string().nullable().optional(),
 });
 const booking = bookingResultSchema.extend({
+  reviewSubmitted: z.boolean().optional(),
   customerId: z.string().optional(),
   eventType: z.string().optional(),
   contact: z.string().optional(),
@@ -201,7 +204,7 @@ export async function updateCustomerProfile(
 const reviewInputSchema = z.object({
   rating: z.int().min(1).max(5),
   feedback: z.string().trim().min(1).max(2000),
-  publicationConsent: z.boolean(),
+  publishConsent: z.boolean(),
 });
 
 export async function submitCustomerReview(
@@ -245,6 +248,9 @@ export async function createCustomerCheckout(bookingId: string, idempotencyKey: 
   const url = new URL(result.checkoutUrl);
   if (
     url.protocol !== "https:" ||
+    url.port ||
+    url.username ||
+    url.password ||
     !["sandbox.sslcommerz.com", "securepay.sslcommerz.com"].includes(url.hostname)
   ) {
     throw new CustomerDashboardError("The payment provider returned an unsafe checkout link.");

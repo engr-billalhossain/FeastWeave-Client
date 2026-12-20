@@ -8,5 +8,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     unstubGlobals: true,
+    include: ["test/**/*.test.{ts,tsx}"],
   },
 });

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Suspense } from "react";
 import Link from "next/link";
+import { PaymentDetails, paymentDate } from "./payment-details";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import {
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Catalogue, CatalogueSkeleton } from "@/components/catalogue/catalogue";
+import { EmailSettings } from "@/components/auth/email-settings";
 import { useDashboardAccount } from "@/components/auth/dashboard-guard";
 import { Button } from "@/components/ui/button";
 import {
@@ -80,11 +82,13 @@ function PageHeading({
 }) {
   return (
     <header className="mb-7">
-      <p className="text-xs font-bold tracking-[0.16em] text-[#7b8b80] uppercase">{eyebrow}</p>
+      <p className="text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">
+        {eyebrow}
+      </p>
       <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-0.04em] text-[#23372f] sm:text-[2.4rem]">
         {title}
       </h1>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#748078]">{description}</p>
+      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>
     </header>
   );
 }
@@ -114,7 +118,7 @@ function SectionTitle({
     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#edf0eb] px-5 py-5 sm:px-6">
       <div>
         <h2 className="font-heading text-base font-semibold text-[#23372f]">{title}</h2>
-        <p className="mt-1 text-sm text-[#78837d]">{description}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
       {href && linkLabel && (
         <Link
@@ -249,7 +253,7 @@ function Pager({
       aria-label="Booking pages"
       className="flex items-center justify-between border-t border-[#edf0eb] px-5 py-4"
     >
-      <p className="text-sm text-[#78837d]">
+      <p className="text-sm text-muted-foreground">
         Page {page} of {totalPages}
       </p>
       <div className="flex gap-2">
@@ -270,6 +274,7 @@ function Pager({
 }
 
 export function CustomerBookings() {
+  const account = useDashboardAccount();
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [page, setPage] = useState(1);
@@ -281,7 +286,7 @@ export function CustomerBookings() {
     return () => clearTimeout(timer);
   }, [search]);
   const bookings = useQuery({
-    queryKey: ["customer-bookings", term, page],
+    queryKey: ["customer-bookings", account.user.id, term, page],
     queryFn: ({ signal }) => getCustomerBookings({ page, pageSize, q: term || undefined, signal }),
     retry: false,
     staleTime: 15_000,
@@ -297,7 +302,7 @@ export function CustomerBookings() {
         <div className="flex flex-col gap-4 border-b border-[#edf0eb] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
             <h2 className="font-heading text-base font-semibold text-[#23372f]">All bookings</h2>
-            <p className="mt-1 text-sm text-[#78837d]">
+            <p className="mt-1 text-sm text-muted-foreground">
               {bookings.data?.meta.total ?? "—"} total requests
             </p>
           </div>
@@ -370,9 +375,12 @@ function CancelAction({
       setOpen(false);
       onCancelled();
     },
-    onError: (error: Error) => toast.error(error.message || "Couldn’t cancel this booking."),
+    onError: (error: Error) => {
+      toast.error(error.message || "Couldn’t cancel this booking.");
+      onCancelled();
+    },
   });
-  const belongsToAccount = !booking.customerId || booking.customerId === account.user.id;
+  const belongsToAccount = booking.customerId === account.profileId;
   if (
     !belongsToAccount ||
     booking.bookingStatus !== "Pending" ||
@@ -428,19 +436,47 @@ function PaymentAction({ booking }: { booking: CustomerBooking }) {
       }
     },
     onError: (error: Error) => toast.error(error.message || "Couldn’t start checkout."),
+    onSettled: () => {
+      for (const key of [
+        "customer-booking",
+        "customer-payments",
+        "customer-awaiting-payment",
+        "customer-bookings",
+      ])
+        void queries.invalidateQueries({ queryKey: [key] });
+    },
   });
+  if (booking.reconciliationRequired || booking.activeAttemptId) {
+    return (
+      <p className="text-sm text-amber-900" role="status">
+        {booking.reconciliationRequired
+          ? "Payment under review. Contact support if you need help."
+          : "Verifying payment. Please wait before trying again."}
+      </p>
+    );
+  }
   if (!canCustomerPay(booking)) return null;
   return (
-    <Button loading={mutation.isPending} onClick={() => mutation.mutate()}>
-      <CreditCard aria-hidden="true" /> Pay full amount
-    </Button>
+    <>
+      <Button loading={mutation.isPending} onClick={() => mutation.mutate()}>
+        <CreditCard aria-hidden="true" />{" "}
+        {booking.paymentStatus === "Failed" ? "Retry full payment" : "Pay full amount"}
+      </Button>
+      {mutation.isError && (
+        <p role="alert" className="basis-full text-sm text-rose-800">
+          {mutation.error.message}
+        </p>
+      )}
+    </>
   );
 }
 
 function Timeline({ booking }: { booking: CustomerBooking }) {
   const entries = booking.progress ?? booking.history ?? [];
-  const stages = ["Pending", "Confirmed", "Preparation", "In Progress", "Completed"];
   const terminal = booking.bookingStatus === "Cancelled" || booking.bookingStatus === "Rejected";
+  const stages = terminal
+    ? ["Pending", booking.bookingStatus]
+    : ["Pending", "Confirmed", "Preparation", "In Progress", "Completed"];
   const currentIndex = stages.indexOf(booking.bookingStatus);
   const completedThrough =
     currentIndex >= 0
@@ -459,7 +495,7 @@ function Timeline({ booking }: { booking: CustomerBooking }) {
       />
       <ol aria-label="Event progress timeline" className="space-y-0 px-5 py-5 sm:px-6">
         {stages.map((stage, index) => {
-          const done = index <= completedThrough && !terminal;
+          const done = index <= completedThrough;
           const matching = entries.find((item) => item.to === stage || item.status === stage);
           const time = matching?.at ?? matching?.timestamp;
           return (
@@ -493,13 +529,13 @@ function Timeline({ booking }: { booking: CustomerBooking }) {
                     {stage}
                   </span>
                   {time && (
-                    <time className="text-xs text-[#78837d]" dateTime={time}>
+                    <time className="text-xs text-muted-foreground" dateTime={time}>
                       {formatDate(time.slice(0, 10))}
                     </time>
                   )}
                 </span>
                 {stage === booking.bookingStatus && (
-                  <span className="mt-1 block text-xs text-[#78837d]">Current status</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">Current status</span>
                 )}
               </span>
             </motion.li>
@@ -521,17 +557,35 @@ function Timeline({ booking }: { booking: CustomerBooking }) {
 export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
   const account = useDashboardAccount();
   const queries = useQueryClient();
-  const bookingQuery = useQuery({
-    queryKey: ["customer-booking", bookingId],
+  const bookingQuery = useQuery<CustomerBooking>({
+    queryKey: ["customer-booking", bookingId, account.user.id],
+    refetchInterval: (query) => (query.state.data?.activeAttemptId ? 15000 : false),
     queryFn: ({ signal }) => getCustomerBooking(bookingId, signal),
     retry: false,
     staleTime: 15_000,
   });
   const booking = bookingQuery.data;
-  const owned = booking && (!booking.customerId || booking.customerId === account.user.id);
+  const owned = booking && booking.customerId === account.profileId;
+  const [attemptPage, setAttemptPage] = useState(1);
+  const history = useQuery({
+    queryKey: [
+      "customer-payments",
+      account.user.id,
+      "booking",
+      bookingId,
+      attemptPage,
+      booking?.version,
+    ],
+    enabled: Boolean(owned && booking.bookingStatus === "Completed"),
+    queryFn: ({ signal }) =>
+      getCustomerPayments({ bookingId, page: attemptPage, pageSize: 10, signal }),
+    retry: false,
+  });
+  const attempts = history.data?.data ?? booking?.payments ?? [];
   const cancel = () => {
     void queries.invalidateQueries({ queryKey: ["customer-booking", bookingId] });
     void queries.invalidateQueries({ queryKey: ["customer-bookings"] });
+    void queries.invalidateQueries({ queryKey: ["notifications", account.user.id] });
     void queries.invalidateQueries({ queryKey: ["analytics", account.user.id] });
   };
   if (bookingQuery.isPending) {
@@ -558,6 +612,9 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
       </EmptyState>
     );
   }
+  const closed = booking.bookingStatus === "Rejected" || booking.bookingStatus === "Cancelled";
+  const outstanding =
+    booking.bookingStatus === "Completed" && ["Pending", "Failed"].includes(booking.paymentStatus);
   const event = booking.event;
   const date = event?.eventDate ?? booking.eventDate;
   const guestCount = event?.guestCount ?? booking.guestCount;
@@ -565,7 +622,8 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
   const instructions = event?.specialRequirements ?? booking.specialRequirements;
   const menu = booking.snapshot.menu ?? [];
   return (
-    <div className="space-y-6">
+    <div className="booking-summary space-y-6">
+      <p className="hidden font-display text-3xl text-forest print:block">FeastWeave</p>
       <PageHeading
         eyebrow={`Booking ${booking.reference}`}
         title={booking.snapshot.name}
@@ -609,14 +667,20 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
                   <li key={item.id} className="py-3">
                     <p className="text-sm font-semibold text-[#34473c]">{item.name}</p>
                     {item.description && (
-                      <p className="mt-1 text-xs text-[#78837d]">{item.description}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{item.description}</p>
                     )}
                   </li>
                 ))}
               </ul>
             )}
           </Panel>
-          {booking.payments && booking.payments.length > 0 && (
+          {history.isError && (
+            <RetryPanel error={history.error} retry={() => void history.refetch()} />
+          )}
+          {history.isFetching && (
+            <Skeleton className="h-12" role="status" aria-label="Loading attempts" />
+          )}
+          {attempts.length > 0 && (
             <Panel>
               <SectionTitle
                 title="Payment attempts"
@@ -625,7 +689,7 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
                 linkLabel="Payment history"
               />
               <ul className="divide-y px-5 sm:px-6">
-                {booking.payments.map((payment) => (
+                {attempts.map((payment) => (
                   <li
                     key={payment.id}
                     className="flex flex-wrap items-center justify-between gap-3 py-4"
@@ -634,11 +698,9 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
                       <p className="text-sm font-semibold text-[#34473c]">
                         {payment.reference ?? payment.merchantTransactionId ?? "Payment attempt"}
                       </p>
-                      <p className="mt-1 text-xs text-[#78837d]">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         {payment.method ?? "Online payment"}
-                        {payment.createdAt
-                          ? ` · ${formatDate(payment.createdAt.slice(0, 10))}`
-                          : ""}
+                        {payment.createdAt ? ` · ${paymentDate(payment.createdAt)}` : ""}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -650,6 +712,11 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
                   </li>
                 ))}
               </ul>
+              <Pager
+                page={attemptPage}
+                totalPages={history.data?.meta.totalPages ?? 0}
+                onPage={setAttemptPage}
+              />
             </Panel>
           )}
         </div>
@@ -657,32 +724,47 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
           <Panel className="p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold text-[#78837d]">Booking status</p>
+                <p className="text-xs font-semibold text-muted-foreground">Booking status</p>
                 <div className="mt-2">
                   <StatusBadge status={booking.bookingStatus} />
                 </div>
               </div>
               <div>
-                <p className="text-xs font-semibold text-[#78837d]">Payment status</p>
+                <p className="text-xs font-semibold text-muted-foreground">Payment status</p>
                 <div className="mt-2">
                   <StatusBadge status={booking.paymentStatus} />
                 </div>
               </div>
             </div>
             <div className="mt-5 border-t border-[#edf0eb] pt-5">
-              <p className="text-sm text-[#78837d]">Total due</p>
+              <p className="text-sm text-muted-foreground">
+                {outstanding
+                  ? "Total due"
+                  : closed
+                    ? "No payment due"
+                    : booking.paymentStatus === "Paid"
+                      ? "Paid in full"
+                      : booking.paymentStatus === "Refunded"
+                        ? "Refunded"
+                        : "Agreed total"}
+              </p>
               <p className="mt-1 font-heading text-2xl font-semibold text-[#23372f]">
                 {formatPrice(booking.snapshot.totalMinor)}
               </p>
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-2 print:hidden">
+                {owned && !closed && booking.bookingStatus !== "Pending" && (
+                  <Button onClick={() => window.print()} variant="outline">
+                    Print or save as PDF
+                  </Button>
+                )}
                 {owned && <CancelAction booking={booking} onCancelled={cancel} />}
                 <PaymentAction booking={booking} />
                 <Button asChild variant="outline">
                   <Link href={`${root}/payments`}>Payment history</Link>
                 </Button>
               </div>
-              {booking.bookingStatus !== "Completed" && (
-                <p className="mt-3 text-xs leading-relaxed text-[#78837d]">
+              {!closed && booking.bookingStatus !== "Completed" && (
+                <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                   Payment becomes available after your event is completed.
                 </p>
               )}
@@ -691,7 +773,9 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
           <Timeline booking={booking} />
         </div>
       </div>
-      <BookingReview booking={booking} />
+      <div className="print:hidden">
+        <BookingReview booking={booking} />
+      </div>
     </div>
   );
 }
@@ -699,11 +783,11 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
 function BookingReview({ booking }: { booking: CustomerBooking }) {
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState("");
-  const [publicationConsent, setPublicationConsent] = useState(false);
+  const [publishConsent, setPublishConsent] = useState(false);
   const [ratingError, setRatingError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const review = useMutation({
-    mutationFn: () => submitCustomerReview(booking.id, { rating, feedback, publicationConsent }),
+    mutationFn: () => submitCustomerReview(booking.id, { rating, feedback, publishConsent }),
     onSuccess: () => {
       setSubmitted(true);
       toast.success("Thank you for sharing your review.");
@@ -712,6 +796,16 @@ function BookingReview({ booking }: { booking: CustomerBooking }) {
   });
 
   if (booking.bookingStatus !== "Completed" || booking.paymentStatus !== "Paid") return null;
+  if (booking.reviewSubmitted) {
+    return (
+      <Panel className="max-w-3xl">
+        <SectionTitle title="Review your experience" description="Thank you for your feedback." />
+        <p role="status" className="p-5 text-sm font-medium text-emerald-800 sm:p-6">
+          You’ve already submitted a review for this booking.
+        </p>
+      </Panel>
+    );
+  }
 
   return (
     <Panel className="max-w-3xl">
@@ -790,7 +884,7 @@ function BookingReview({ booking }: { booking: CustomerBooking }) {
             />
             <span
               id={`feedback-count-${booking.id}`}
-              className="block text-xs font-normal text-[#78837d]"
+              className="block text-xs font-normal text-muted-foreground"
             >
               {feedback.length} of 2,000 characters
             </span>
@@ -798,8 +892,8 @@ function BookingReview({ booking }: { booking: CustomerBooking }) {
           <label className="flex items-start gap-3 text-sm leading-relaxed text-[#526359]">
             <input
               type="checkbox"
-              checked={publicationConsent}
-              onChange={(event) => setPublicationConsent(event.target.checked)}
+              checked={publishConsent}
+              onChange={(event) => setPublishConsent(event.target.checked)}
               disabled={review.isPending}
               className="mt-1 size-4 rounded border-[#b8c2ba] accent-[#214d3d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#387457]"
             />
@@ -825,7 +919,7 @@ function BookingReview({ booking }: { booking: CustomerBooking }) {
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium text-[#78837d]">{label}</dt>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-sm font-medium wrap-anywhere text-[#34473c]">{value}</dd>
     </div>
   );
@@ -854,10 +948,11 @@ export function CustomerPayments() {
     queryFn: ({ signal }) => getCustomerPayments({ page, pageSize, q: term || undefined, signal }),
     retry: false,
   });
+  const [balancePage, setBalancePage] = useState(1);
   const outstanding = useQuery({
-    queryKey: ["customer-awaiting-payment", account.user.id],
+    queryKey: ["customer-awaiting-payment", account.user.id, balancePage],
     queryFn: ({ signal }) =>
-      getCustomerBookings({ page: 1, pageSize: 10, awaitingPayment: true, signal }),
+      getCustomerBookings({ page: balancePage, pageSize: 10, awaitingPayment: true, signal }),
     retry: false,
   });
   return (
@@ -896,7 +991,7 @@ export function CustomerPayments() {
         (outstanding.data?.data.length ?? 0) > 0 && (
           <Panel className="mb-5">
             <SectionTitle
-              title="Ready for payment"
+              title="Outstanding balances"
               description="Payment is available after completed service."
             />
             <ul className="divide-y px-5 sm:px-6">
@@ -912,7 +1007,7 @@ export function CustomerPayments() {
                     >
                       {booking.snapshot.name}
                     </Link>
-                    <p className="mt-1 text-xs text-[#78837d]">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {booking.reference} · {formatDate(booking.eventDate)}
                     </p>
                   </div>
@@ -925,6 +1020,11 @@ export function CustomerPayments() {
                 </li>
               ))}
             </ul>
+            <Pager
+              page={balancePage}
+              totalPages={outstanding.data?.meta.totalPages ?? 0}
+              onPage={setBalancePage}
+            />
           </Panel>
         )
       )}
@@ -932,7 +1032,7 @@ export function CustomerPayments() {
         <div className="flex flex-col gap-4 border-b border-[#edf0eb] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div>
             <h2 className="font-heading text-base font-semibold text-[#23372f]">Transactions</h2>
-            <p className="mt-1 text-sm text-[#78837d]">
+            <p className="mt-1 text-sm text-muted-foreground">
               {payments.data?.meta.total ?? "—"} payment attempts
             </p>
           </div>
@@ -977,14 +1077,19 @@ export function CustomerPayments() {
                 {payments.data.data.map((payment) => (
                   <TableRow key={payment.id}>
                     <TableCell className="font-semibold">
-                      {payment.reference ?? payment.merchantTransactionId ?? payment.id}
+                      <PaymentDetails payment={payment} role="customer" />
+                      {payment.providerReference && (
+                        <span className="block text-xs font-normal">
+                          {payment.providerReference}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Link
                         href={`${root}/bookings/${encodeURIComponent(payment.bookingId)}`}
                         className="text-forest hover:underline"
                       >
-                        View booking
+                        {payment.bookingReference ?? "View booking"}
                       </Link>
                     </TableCell>
                     <TableCell>{payment.method ?? "Online"}</TableCell>
@@ -992,9 +1097,7 @@ export function CustomerPayments() {
                     <TableCell>
                       <StatusBadge status={payment.status} />
                     </TableCell>
-                    <TableCell>
-                      {payment.createdAt ? formatDate(payment.createdAt.slice(0, 10)) : "—"}
-                    </TableCell>
+                    <TableCell>{paymentDate(payment.createdAt)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -1041,7 +1144,12 @@ export function CustomerProfile() {
     );
   if (profileQuery.isError)
     return <RetryPanel error={profileQuery.error} retry={() => void profileQuery.refetch()} />;
-  return <ProfileEditor key={profileQuery.data.user.id} profile={profileQuery.data} />;
+  return (
+    <>
+      <ProfileEditor key={profileQuery.data.user.id} profile={profileQuery.data} />
+      <EmailSettings />
+    </>
+  );
 }
 
 function ProfileEditor({ profile }: { profile: CustomerProfile }) {
@@ -1128,7 +1236,7 @@ function ProfileEditor({ profile }: { profile: CustomerProfile }) {
                 aria-readonly="true"
                 className="bg-[#f7f8f6]"
               />
-              <span className="block text-xs font-normal text-[#78837d]">
+              <span className="block text-xs font-normal text-muted-foreground">
                 Email changes require identity verification.
               </span>
             </label>

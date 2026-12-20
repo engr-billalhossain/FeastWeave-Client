@@ -41,9 +41,12 @@ Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) 
 | POST `/sign-in/email` | Email and password. Both email endpoints accept an optional boolean `rememberMe`. |
 | POST `/request-password-reset` | Send only `email`. Known and unknown addresses get the same response. Allow three requests per normalized address per 15 minutes per server instance. Missing email configuration returns 503. |
 | POST `/reset-password` | Send `token` and `newPassword` of 8–128 characters. Better Auth consumes the token once, revokes all sessions and changes the password. An expired or used link returns `INVALID_TOKEN`. |
+| POST `/send-verification-email` | Send the signed-in account's own `email`. Requires Resend. |
+| POST `/change-email` | Verified Customer or Manager supplies `newEmail`. Approve at the existing address, then verify the replacement. |
+| POST `/confirm-email` | Submit only `token` from the verification link fragment after explicit confirmation. The API forwards it internally to Better Auth. |
 | POST `/sign-in/social` | Google provider, same-origin `callbackURL` and `errorCallbackURL` for Login or Register. |
 | GET `/callback/google` | Better Auth verifies the flow and redirects to the approved destination. |
-| GET `/get-session` | Null or a display identity, session expiration and current profile role. Inactive and missing profiles cannot access the dashboard. |
+| GET `/get-session` | Null or a display identity including emailVerified, session expiration and current profile role. Inactive and missing profiles cannot access the dashboard. |
 | POST `/sign-out` | Revoke the database session and expire its cookie. |
 | GET `/token`, GET `/jwks` | [JWT plugin](https://better-auth.com/docs/plugins/jwt) for a five-minute API token with session ID, authorization version, user subject and audience `feastweave-api`, plus public verification keys. |
 
@@ -60,10 +63,10 @@ The dashboard requests a JWT with the same-origin session cookie, then sends onl
 | Method and path | Access | Input → result |
 | --- | --- | --- |
 | `GET /me` | C, M, A | `user` with ID, name, email and image, plus `profileId`, `role`, `active`, `version`, phone and address, and an assigned manager’s business summary (`id`, `version`, name, description, phone, address and image) or null. |
-| `PATCH /me` | C, M own | Expected profile version plus name, phone, address and optional `imageId` → validated profile. Use an owned avatar ID to replace the photo, null to remove it or omit it to keep it. Name and image updates use the Better Auth adapter. |
-| `PATCH /me/business` | M own | Expected business version plus name, description, phone and address → updated business. |
-| `POST /media` | C, M, A | Multipart `file` and `purpose` → 201 with `data: { id, url, width, height }`. C can upload `avatar`. M can upload `avatar`, `package` or `item`. A can upload `category`. |
-| `GET /notifications` | Authenticated owner | Page and optional unread filter → newest-first `data` entries with `id`, `bookingId`, `type`, `summary`, `createdAt` and nullable `readAt`, plus page metadata. |
+| `PATCH /me` | C, M own | Expected profile version plus name, phone, address and optional `imageId` → validated profile. Use an owned avatar ID to replace the photo, null to remove it or omit it to keep it. Display fields in the Better Auth user record and the profile update commit together. |
+| `PATCH /me/business` | M own | Expected business version plus name, description, phone, address and optional owned business `imageId` → updated business. Null clears the image; omission keeps it. |
+| `POST /media` | C, M, A | Multipart `file` and `purpose` → 201 with `data: { id, url, width, height }`. C can upload `avatar`. M can upload `avatar`, `package`, `item` or `business`. A can upload `category`. |
+| `GET /notifications` | Authenticated owner | Page and optional unread filter → newest-first `data` entries with `id`, `bookingId`, `type`, `summary`, `createdAt` and nullable `readAt`, plus page metadata. Unfiltered pages include `meta.unreadTotal` for the notification badge. |
 | `PATCH /notifications/:id/read` | Authenticated recipient, including Admin | Empty body → `data: { id, readAt }`. Repeated requests preserve the first `readAt` timestamp. |
 
 Upload one still JPEG, PNG or WebP of up to 10 MiB and 40 million pixels per request. The server accepts up to 24 requests per active profile per minute per instance, strips metadata and publishes WebP through ImgBB. The server checks ownership and purpose again when attaching a photo. A package may share a photo with its dishes. Oversized uploads return 413, invalid images 422, rate-limited requests 429, provider failures 502 and missing ImgBB configuration 503.
@@ -123,21 +126,21 @@ For example, the following JSON offers lunch for BDT 500.25 per person. Replace 
 - Send 1–100 complete menu rows. A patch that includes `menu` replaces the array. Keep each existing `itemId` once for rows you retain, omit it for new rows and leave removed rows out. Omitting a row's `imageId` clears its photo. There is no independent menu endpoint.
 - Copy the quoted version from `ETag` into `If-Match`. A missing version returns 428 and a stale one returns 412. Archival removes the offer from current reads and prevents further edits. Use `archived=true` on the management list to inspect archived offers. Existing bookings retain their original prices, menus and media references.
 
-Admins currently have read access. Planned admin operations include corrective edits and archival on the management routes, plus visibility restrictions and featured selection through `PATCH /admin/packages/:id/moderation`.
+Admins read management packages across businesses. Use `PATCH /admin/packages/:id/moderation` for reasoned corrections, visibility, blocking, archival or featured selection. A `correction` contains `name`, `description`, `additionalInfo` and the entire `menu` with each original `itemId` in order, name, description and foodCategory. Historical bookings retain their terms.
 
 ## Booking and event operations
 
 | Method and path | Access | Input → result |
 | --- | --- | --- |
 | `POST /bookings` | C | Valid event, package and revision plus creation key → 201 original terms and statuses. |
-| `GET /bookings` | C own, M assigned, A all | Page, search, eventDate, bookingStatus and paymentStatus. Customer search matches their own package name, event type or booking reference. A can combine managerId and customer name. M can select `view=requests` or `view=events`; scope the database query to the authenticated manager before applying filters, counts or pagination. |
-| `GET /bookings/:id` | C own, M assigned, A | Snapshot, event, authorized customer details, progress, payment summary, version and available actions. A manager receives only bookings assigned to their authenticated manager identity. |
+| `GET /bookings` | C own, M assigned, A all | Page, search, eventDate, bookingStatus and paymentStatus. Customer search matches their own package name, event type or booking reference. Use `awaitingPayment=true` for completed balances in Pending or Failed. Managers can choose `view=requests`, `view=events` or `view=calendar` and search customer, reference or package. Admin manager filtering uses `/admin/bookings`. |
+| `GET /bookings/:id` | C own, M assigned, A | Snapshot, event, authorized customer details, progress, payment summary, version and available actions. Customer responses also include `reviewSubmitted`; other roles do not receive it. A manager receives only bookings assigned to their authenticated manager identity. |
 | `POST /bookings/:id/cancel` | C own | Expected version, Pending only → Cancelled. |
 | `POST /bookings/:id/decision` | M assigned | `If-Match` current version and `{ "decision": "accept" | "reject" }` → Confirmed or Rejected from Pending. |
 | `POST /bookings/:id/progress` | M assigned | `If-Match` current version and `{ "nextStatus": "Preparation" | "In Progress" | "Completed" }` → updated timeline. |
 
-Decision and progress writes must be atomic compare-and-set operations matching the booking ID, authenticated manager ownership, current status and exact version in the same write. Accept/reject are valid only from Pending; progress permits only Confirmed → Preparation → In Progress → Completed. Return 404 for another manager’s booking, 409 for an invalid current-state transition and 412 for a stale version; concurrent requests must not both commit. Successful progress updates may set `canPay` when the event becomes Completed, but must not write or promote `paymentStatus`—settlement is exclusively verified by the payment service.
-| `POST /bookings/:id/reviews` | C own | `{ rating, feedback, publicationConsent }`, for a Completed and Paid booking; rating is an integer 1–5 and trimmed feedback is 1–2,000 characters → 201 once per booking. |
+Decision and progress writes compare booking ID, authenticated ownership, prior status and exact version atomically. Return 404 outside the caller’s scope, 409 for an invalid transition and 412 for a stale version on an otherwise valid transition. Progress accepts `nextStatus` or the existing `stage` key, one at a time. Starting service requires the Dhaka event date to have arrived. Completion preserves payment state. New requests validate the contact number and a total of BDT 10 through 500,000 before accepting the booking.
+| `POST /bookings/:id/reviews` | C own | `{ rating, feedback, publishConsent }`, for a Completed and Paid booking; rating is an integer 1–5 and trimmed feedback is 1–2,000 characters → 201 once per booking. |
 
 Persist a notification in the same database transaction as each successful booking submission, manager acceptance or rejection, service progress transition, and verified payment. Deliver it to the booking customer, with payment receipts also visible to the assigned manager. Use a stable event key per recipient and event so retries cannot duplicate notices; never create a payment notice from an unverified browser return. Notification reads are recipient-scoped and idempotent.
 
@@ -180,7 +183,7 @@ A revision mismatch returns 409 `OFFER_CHANGED` with a safe instruction to revie
 | Method and path | Access | Input → result |
 | --- | --- | --- |
 | `POST /bookings/:id/checkout` | C own | Empty body and idempotency key → 201 attempt reference and allowlisted hosted URL or 202 if still resolving. No amount input. |
-| `GET /payments` | C own, M assigned, A all | Search, booking ID, status, date interval and page → scoped attempts with party names, method, amount, reference, status and timestamps. |
+| `GET /payments` | C own, M assigned, A all | Merchant or provider reference search, exact FW booking reference, booking ID, status, date interval and page → scoped attempts with party names, method, amount, reference, status and timestamps. |
 | `GET /payments/:id` | C own, M assigned, A | One transaction, linked booking, verification state, failure or refund information as applicable. |
 | `GET /payments/summary` | M own, A all | Verified gross, refunds, successful settlement count and completed unpaid balances. |
 | `GET /bookings?awaitingPayment=true` | C own, M assigned, A | Completed with Pending or Failed, including zero attempts. Detail returns availability of retry. |
@@ -200,11 +203,11 @@ Provider references include [hosted checkout](https://developer.sslcommerz.com/i
 | Method and path | Access | Input → result |
 | --- | --- | --- |
 | `GET /admin/users` and `GET /admin/users/:id` | A | Filter by role, normalized name/email search, active state and page → safe account details and associated business counts. |
-| `POST /admin/users/:id/promotions` | A | Target role (`Customer`, `Manager`, or `Admin`), reason and current `If-Match`; Manager also requires business information → updated role and invalidated old access tokens. |
+| `POST /admin/users/:id/promotions` | A | Target role (`Customer`, `Manager`, or `Admin`), reason and current `If-Match`; Manager also requires business information → updated role and expired previous sessions. Open commitments or unsettled balances block role changes. |
 | `GET /admin/managers` | A | Name/email search, active state and page → manager account, business authorization and associated counts. |
 | `PATCH /admin/managers/:id/access` | A | At least one of `active` or `authorized`, reason and current `If-Match` → updated manager access/business authorization. Deactivation is rejected while open bookings remain. |
-| `PATCH /admin/packages/:id/moderation` | A | One or more of `visibility`, `moderation`, or `archived: true`, reason and current `If-Match` → moderated package. Archive preserves historical snapshots. |
-| `GET /admin/bookings` | A | Customer name search, manager ID, event date, booking state, payment state and page → platform booking records. |
+| `PATCH /admin/packages/:id/moderation` | A | One or more of `visibility`, `moderation`, `correction`, `featured` or `archived: true`, reason and current `If-Match` → moderated package. Archive preserves historical snapshots. |
+| `GET /admin/bookings` | A | Customer, reference or package search, manager ID, event date, booking state, payment state, awaitingPayment and page → platform booking records. |
 | `GET /admin/categories` and `GET /admin/categories/:id` | A | All categories in normalized name order or one category, including hidden records. Adds `active`, `imageId`, `packageCount`, `version`, `createdAt` and `updatedAt` to the public fields. |
 | `POST /admin/categories` | A | [Category input](#category-management) → 201 category with a Location header. |
 | `PATCH /admin/categories/:id` and `DELETE /admin/categories/:id` | A | Versioned partial edit → 200 category. Versioned deletion → 204. Unarchived packages block deletion with 409. |
@@ -264,15 +267,23 @@ The server queries only currently published packages that are available, approve
 
 Invalid input → 422, oversized body → 413, throttling → 429 and missing catalogue or unusable Gemini response → 503 with a safe error and retry guidance. Never pass account documents, private prompts or user-entered messages to Gemini; do not log chat content.
 
+## Publication and saved items
+
+| Method and path | Access and behavior |
+| --- | --- |
+| `GET /reviews?page=1` | Admin sees consented submissions for paid, completed events. Manager sees only published feedback from assigned events. Customer identity and contact fields stay private. |
+| `PATCH /reviews/:id` | Admin supplies `If-Match`, a `published` boolean and a reason of 3–1,000 characters. The API rechecks eligibility, writes the decision and records the actor. |
+| `GET /me/wishlist/:packageId` | Customer checks whether the package is saved. The list endpoint returns a package ID and either a public card or null for an unavailable item. |
+
 ## Extensions
 
-The [extension backlog](../product/requirements.md#s22-extensions) uses the following interfaces when enabled.
+The [extensions](../product/requirements.md#s22-extensions) have separate delivery status.
 
 | Interface | Contract |
 | --- | --- |
-| `GET /bookings/:id/summary.pdf` | C owner after acceptance. Private download generated from frozen terms and current payment state. |
+| Booking print view | Available after acceptance from the owning customer's detail page. Use the browser print dialog to save a PDF. The optional server PDF endpoint is deferred. |
 | `GET /me/wishlist`, `PUT /me/wishlist/:packageId`, `DELETE /me/wishlist/:packageId` | C owner. List, idempotent save of available offers and idempotent removal. |
 | `GET /bookings?view=calendar&from=…&to=…` | M assigned, bounded local date range, upcoming confirmed events. |
-| Email delivery | Internal event consumer. No public endpoint for sending arbitrary messages. |
+| Booking email | Deferred. The installed service delivers persistent booking notices in the application and supports transactional account email through Resend. |
 
 About and Contact can link to existing support channels. Show a message delivery confirmation only after a connected service accepts the enquiry. The newsletter section has no subscription endpoint in the initial release.

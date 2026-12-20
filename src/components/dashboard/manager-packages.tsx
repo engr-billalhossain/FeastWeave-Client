@@ -307,6 +307,12 @@ function PackageEditor({
       form.setError("price", { message: "That price and guest minimum are too large." });
       return;
     }
+    if (price * minimumGuests < 1000 || price * minimumGuests > 50_000_000) {
+      form.setError("price", {
+        message: "The minimum booking total must be between BDT 10 and BDT 500,000.",
+      });
+      return;
+    }
     onSave({
       name: fields.name.trim(),
       description: fields.description.trim(),
@@ -346,13 +352,13 @@ function PackageEditor({
       </Button>
       <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold tracking-[0.16em] text-[#7b8b80] uppercase">
+          <p className="text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">
             {offer ? "Update your offer" : "Build a new offer"}
           </p>
           <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-0.04em] text-[#23372f] sm:text-4xl">
             {offer ? "Edit package" : "Create a package"}
           </h1>
-          <p className="mt-2 text-sm text-[#748078]">
+          <p className="mt-2 text-sm text-muted-foreground">
             Keep pricing, guest requirements, photos and the full menu together.
           </p>
         </div>
@@ -362,7 +368,7 @@ function PackageEditor({
       <form onSubmit={form.handleSubmit(submit)} className="space-y-5">
         <section className="rounded-2xl border border-[#e7e9e4] bg-white p-5 shadow-[0_8px_30px_-20px_rgba(27,52,43,0.2)] sm:p-7">
           <div className="mb-6">
-            <p className="text-xs font-bold tracking-[0.12em] text-[#7b8b80] uppercase">
+            <p className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">
               01 · Package basics
             </p>
             <h2 className="mt-1 font-heading text-xl font-semibold text-[#283c32]">
@@ -421,7 +427,7 @@ function PackageEditor({
 
         <section className="rounded-2xl border border-[#e7e9e4] bg-white p-5 shadow-[0_8px_30px_-20px_rgba(27,52,43,0.2)] sm:p-7">
           <div className="mb-6">
-            <p className="text-xs font-bold tracking-[0.12em] text-[#7b8b80] uppercase">
+            <p className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">
               02 · Pricing & availability
             </p>
             <h2 className="mt-1 font-heading text-xl font-semibold text-[#283c32]">
@@ -468,7 +474,7 @@ function PackageEditor({
         <section className="rounded-2xl border border-[#e7e9e4] bg-white p-5 shadow-[0_8px_30px_-20px_rgba(27,52,43,0.2)] sm:p-7">
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-bold tracking-[0.12em] text-[#7b8b80] uppercase">
+              <p className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">
                 03 · Package photos
               </p>
               <h2 className="mt-1 font-heading text-xl font-semibold text-[#283c32]">
@@ -552,7 +558,7 @@ function PackageEditor({
         <section className="rounded-2xl border border-[#e7e9e4] bg-white p-5 shadow-[0_8px_30px_-20px_rgba(27,52,43,0.2)] sm:p-7">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-bold tracking-[0.12em] text-[#7b8b80] uppercase">
+              <p className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">
                 04 · Included menu
               </p>
               <h2 className="mt-1 font-heading text-xl font-semibold text-[#283c32]">
@@ -690,7 +696,7 @@ function PackageEditor({
         </section>
 
         <section className="rounded-2xl border border-[#e7e9e4] bg-white p-5 shadow-[0_8px_30px_-20px_rgba(27,52,43,0.2)] sm:p-7">
-          <p className="text-xs font-bold tracking-[0.12em] text-[#7b8b80] uppercase">
+          <p className="text-xs font-bold tracking-[0.12em] text-muted-foreground uppercase">
             05 · Additional details
           </p>
           <h2 className="mt-1 mb-4 font-heading text-xl font-semibold text-[#283c32]">
@@ -759,11 +765,11 @@ function PackageCard({
         </div>
       </div>
       <div className="p-5">
-        <p className="text-xs font-semibold tracking-[0.12em] text-[#7b8b80] uppercase">
+        <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
           {categoryName}
         </p>
         <h2 className="mt-1 font-heading text-xl font-semibold text-[#283c32]">{offer.name}</h2>
-        <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-relaxed text-[#748078]">
+        <p className="mt-2 line-clamp-2 min-h-10 text-sm leading-relaxed text-muted-foreground">
           {offer.description ?? offer.summary ?? "A package prepared for your next gathering."}
         </p>
         <div className="mt-4 flex items-end justify-between gap-3 border-t border-[#edf0eb] pt-4">
@@ -898,14 +904,19 @@ export function ManagerPackages() {
   const preview = useQuery({
     queryKey: ["manager", "package", account.user.id, previewId],
     queryFn: ({ signal }) => getManagedPackage(previewId!, signal),
-    enabled: !!previewId && account.role === "Manager",
+    enabled: !!previewId && !archived && account.role === "Manager",
     retry: false,
   });
+
+  const previewOffer = archived
+    ? packages.data?.data.find((offer) => offer.id === previewId)
+    : preview.data;
 
   function invalidatePackages() {
     void queryClient.invalidateQueries({ queryKey: ["manager", "packages", account.user.id] });
     void queryClient.invalidateQueries({ queryKey: ["manager", "package", account.user.id] });
-    for (const key of ["packages", "package"]) {
+    void queryClient.invalidateQueries({ queryKey: ["analytics", account.user.id] });
+    for (const key of ["packages", "package", "wishlist"]) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
   }
@@ -976,7 +987,7 @@ export function ManagerPackages() {
               </Button>
             </div>
           ) : (
-            <p role="status" className="py-10 text-sm text-[#748078]">
+            <p role="status" className="py-10 text-sm text-muted-foreground">
               Loading package details…
             </p>
           )}
@@ -1004,13 +1015,13 @@ export function ManagerPackages() {
     <section className="space-y-7">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold tracking-[0.16em] text-[#7b8b80] uppercase">
+          <p className="text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">
             Manager workspace
           </p>
           <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-0.04em] text-[#23372f] sm:text-[2.4rem]">
             Package management
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#748078]">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
             Create complete catering offers, maintain their embedded menus, and control availability
             for future bookings.
           </p>
@@ -1062,7 +1073,7 @@ export function ManagerPackages() {
       </div>
 
       {packages.isPending ? (
-        <p role="status" className="py-12 text-center text-sm text-[#748078]">
+        <p role="status" className="py-12 text-center text-sm text-muted-foreground">
           Loading your packages…
         </p>
       ) : packages.isError ? (
@@ -1162,10 +1173,10 @@ export function ManagerPackages() {
         </>
       )}
 
-      {previewId && preview.data && (
-        <PackagePreview offer={preview.data} onClose={() => setPreviewId(null)} />
+      {previewId && previewOffer && (
+        <PackagePreview offer={previewOffer} onClose={() => setPreviewId(null)} />
       )}
-      {previewId && !preview.data && (
+      {previewId && !previewOffer && (
         <Dialog open onOpenChange={(open) => !open && setPreviewId(null)}>
           <DialogContent>
             <DialogHeader>
@@ -1183,7 +1194,7 @@ export function ManagerPackages() {
                 Try again
               </Button>
             ) : (
-              <p role="status" className="text-sm text-[#748078]">
+              <p role="status" className="text-sm text-muted-foreground">
                 Loading package details…
               </p>
             )}

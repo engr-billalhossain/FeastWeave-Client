@@ -4,8 +4,9 @@
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  background: #0a251e;
-  color: var(--ivory);
+  min-height: 42rem;
+  background: linear-gradient(115deg, #f5f7f1 0%, #f0f5ee 100%);
+  color: var(--foreground);
 }
 
 .scene,
@@ -15,24 +16,26 @@
 }
 
 .scene {
-  z-index: -1;
+  z-index: 0;
   overflow: hidden;
+  border: 1px solid rgb(205 166 93 / 0.35);
+  border-radius: 47% 47% 1.5rem 1.5rem;
+  box-shadow: 0 25px 50px rgb(23 61 37 / 0.12);
 }
 
 .scene::after {
   content: "";
-  inset-inline: -2px;
-  background:
-    linear-gradient(0deg, #071913ec, transparent 30%), linear-gradient(90deg, #081e18e8, #081e1860),
-    linear-gradient(0deg, #071913ab 12%, transparent);
+  background: linear-gradient(0deg, rgb(10 37 30 / 0.2), transparent 35%);
 }
 
 .copy {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
   flex: 1;
-  padding-block: 7rem 3rem;
+  padding-block: 4.5rem 2rem;
 }
 
 .title {
@@ -41,17 +44,19 @@
   font-weight: 500;
   letter-spacing: -0.044em;
   line-height: 1.07;
-  margin-top: 1.4rem;
+  margin-top: 1.2rem;
+  color: var(--foreground);
 }
 
 .control {
-  border-color: rgb(250 247 240 / 58%);
-  background: rgb(4 18 14 / 28%);
-  color: var(--ivory);
-}
-.control:hover {
-  background: var(--ivory);
+  border-color: #dfe6df;
+  background: #ffffff;
   color: var(--forest);
+}
+.hero .control:hover {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: #ffffff;
 }
 
 @media (min-width: 48rem) {
@@ -59,51 +64,60 @@
     min-height: clamp(34rem, min(46vw, 82svh), 44rem);
   }
   .scene {
-    left: 35%;
-    right: -12%;
+    top: 1.5rem;
+    right: max(1.5rem, calc((100vw - 77rem) / 2));
+    bottom: 1.5rem;
+    left: 53%;
   }
-  .scene::after {
-    background:
-      linear-gradient(0deg, rgb(6 22 16 / 85%), transparent 25%),
-      linear-gradient(
-        90deg,
-        #0a251e 0%,
-        rgb(10 37 30 / 88%) 8%,
-        rgb(10 33 26 / 52%) 23%,
-        transparent 50%
-      );
+  .hero > div:nth-child(2) {
+    display: grid;
+    z-index: 1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    column-gap: 2rem;
   }
-  .hero::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(0deg, rgb(6 22 16 / 85%), transparent 25%);
+  .hero > div:nth-child(2) > :last-child {
+    grid-column: 1;
+    grid-row: 2;
   }
   .copy {
+    grid-column: 1;
     padding-block: 3.5rem 1.75rem;
   }
   .title {
-    font-size: clamp(3.5rem, 6.1vw, 5.375rem);
+    font-size: clamp(3rem, 5.4vw, 5rem);
   }
 }
 @media (min-width: 48rem) and (max-width: 64rem) {
   .scene {
-    left: 30%;
-    right: -20%;
-  }
-  .scene::after {
-    background:
-      linear-gradient(0deg, rgb(6 22 16 / 85%), transparent 25%),
-      linear-gradient(90deg, #0a251e, rgb(10 37 30 / 80%) 30%, transparent 78%);
+    left: 51%;
+    right: 1.25rem;
   }
   .copy p {
-    max-width: 26rem;
+    max-width: 23rem;
+  }
+  .title {
+    font-size: clamp(2.75rem, 5.2vw, 3.75rem);
   }
 }
 @media (max-width: 47.99rem) {
   .hero {
-    min-height: 36rem;
+    min-height: 40rem;
+  }
+  .scene {
+    top: 0;
+    right: 0;
+    left: 0;
+    bottom: auto;
+    height: 13rem;
+    border-radius: 0 0 1.5rem 1.5rem;
+  }
+  .hero > div:nth-child(2) {
+    display: flex;
+    z-index: 1;
+  }
+  .copy {
+    padding: 14rem 0 1.5rem;
   }
   .copy p {
     max-width: 25rem;
@@ -111,15 +125,10 @@
 }
 @media (max-width: 34rem) {
   .scene {
-    bottom: 38%;
-  }
-  .scene::after {
-    background:
-      linear-gradient(0deg, #0a251e, #0a251ef2 21%, #061810aa 55%, transparent 88%),
-      linear-gradient(90deg, #06181080, transparent 83%);
+    height: 12rem;
   }
   .copy {
-    padding: clamp(10rem, 47vw, 14rem) 0.35rem 2.25rem;
+    padding: 13rem 0.35rem 1.5rem;
   }
   .title {
     margin-top: 1rem;

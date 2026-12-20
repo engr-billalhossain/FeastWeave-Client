@@ -31,6 +31,7 @@ import {
   dhakaToday,
   estimateTotal,
   eventTypes,
+  maxGuests,
   submitBooking,
   type BookingFields,
   type BookingResult,
@@ -226,6 +227,10 @@ function Estimate({ offer, guests }: { offer: PackageDetails; guests: string }) 
   );
 }
 
+function focusHeading(element: HTMLElement | null) {
+  element?.focus();
+}
+
 function Success({ booking }: { booking: BookingResult }) {
   return (
     <section
@@ -238,7 +243,9 @@ function Success({ booking }: { booking: BookingResult }) {
       <p id="booking-success" className="mt-6 eyebrow text-gold">
         Request received
       </p>
-      <h1 className="mt-3 editorial text-4xl">Your booking is pending</h1>
+      <h1 className="mt-3 editorial text-4xl" tabIndex={-1} ref={focusHeading}>
+        Your booking is pending
+      </h1>
       <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
         We’ve saved the package, menu and price exactly as you saw them. The catering partner will
         confirm availability. No payment is due now.
@@ -324,7 +331,7 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
 
   async function advance() {
     const fields = (step === 0 ? eventFields : contactFields) as FieldPath<BookingFields>[];
-    if (await trigger(fields, { shouldFocus: true })) setStep((current) => current + 1);
+    if (await trigger(fields, { shouldFocus: true })) setStep(step + 1);
   }
 
   const send = handleSubmit(async (values) => {
@@ -336,7 +343,9 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
       setBooking(parsed);
       clearKey(offer.id);
       if (viewer) {
-        void queries.invalidateQueries({ queryKey: ["notifications", viewer.user.id] });
+        for (const key of ["notifications", "customer-bookings", "analytics"]) {
+          void queries.invalidateQueries({ queryKey: [key, viewer.user.id] });
+        }
       }
       toast.success("Booking request received.");
     } catch (error) {
@@ -346,8 +355,8 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
           if (messages[0])
             setError(name as FieldPath<BookingFields>, { type: "server", message: messages[0] });
         }
-        if (error.code === "OFFER_CHANGED") {
-          setStaleTerms(true);
+        if (error.code === "OFFER_CHANGED" || error.code === "IDEMPOTENCY_CONFLICT") {
+          setStaleTerms(error.code === "OFFER_CHANGED");
           // Show the current rate and menu before another request is attempted.
           onRefresh();
           const next = freshKey();
@@ -379,7 +388,11 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
           </div>
           <form
             noValidate
-            onSubmit={send}
+            onSubmit={(event) => {
+              if (step === 2) return send(event);
+              event.preventDefault();
+              void advance();
+            }}
             className="mt-6 rounded-2xl border bg-card p-5 shadow-card sm:p-7"
           >
             <AnimatePresence mode="wait" initial={false}>
@@ -429,10 +442,7 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
                             name={field.name}
                             ref={field.ref}
                             min={offer.minGuests}
-                            max={Math.min(
-                              2147483647,
-                              Math.floor(Number.MAX_SAFE_INTEGER / offer.unitPriceMinor),
-                            )}
+                            max={maxGuests(offer.unitPriceMinor)}
                             value={field.value}
                             onValueChange={field.onChange}
                             onBlur={field.onBlur}
@@ -457,7 +467,9 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
 
                 {step === 1 && (
                   <div className="grid gap-5">
-                    <h2 className="editorial text-2xl">How can we reach you?</h2>
+                    <h2 className="editorial text-2xl" tabIndex={-1} ref={focusHeading}>
+                      How can we reach you?
+                    </h2>
                     {viewer && (
                       <p className="rounded-xl bg-secondary/70 p-4 text-sm text-muted-foreground">
                         Requesting as{" "}
@@ -497,7 +509,9 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
 
                 {step === 2 && (
                   <div className="grid gap-5">
-                    <h2 className="editorial text-2xl">Review your request</h2>
+                    <h2 className="editorial text-2xl" tabIndex={-1} ref={focusHeading}>
+                      Review your request
+                    </h2>
                     <dl className="grid gap-x-8 gap-y-4 rounded-xl border p-4 text-sm sm:grid-cols-2 sm:p-5">
                       <div className="flex items-start gap-3">
                         <CalendarDays
@@ -606,11 +620,18 @@ function Flow({ offer, onRefresh }: { offer: PackageDetails; onRefresh: () => vo
                 <ArrowLeft aria-hidden="true" /> Back
               </Button>
               {step < 2 ? (
-                <Button type="button" onClick={advance}>
+                <Button
+                  key="continue"
+                  type="button"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void advance();
+                  }}
+                >
                   Continue <ArrowRight aria-hidden="true" />
                 </Button>
               ) : (
-                <Button type="submit" loading={isSubmitting}>
+                <Button key="submit" type="submit" loading={isSubmitting}>
                   {isSubmitting ? "Sending request…" : "Send booking request"}
                   {!isSubmitting && <ReceiptText aria-hidden="true" />}
                 </Button>

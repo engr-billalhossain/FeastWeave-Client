@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AnalyticsDashboard } from "@/components/dashboard/analytics-dashboard";
 import { DashboardSectionPage } from "@/components/dashboard/dashboard-section-page";
 import {
@@ -26,8 +26,10 @@ import { dashboardPaths } from "@/lib/navigation-session";
 
 export default async function DashboardSection({
   params,
+  searchParams,
 }: {
   params: Promise<{ role: string; section: string }>;
+  searchParams?: Promise<{ managerId?: string; awaiting?: string }>;
 }) {
   const { role: roleSegment, section } = await params;
   const role = Object.entries(dashboardPaths).find(
@@ -35,6 +37,7 @@ export default async function DashboardSection({
   )?.[0];
   if (role !== "Customer" && role !== "Manager" && role !== "Admin") notFound();
 
+  if (role === "Customer" && section === "wishlist") redirect("/dashboard/customer/favorites");
   const item = dashboardSection(role, section);
   if (!item) notFound();
   if (role === "Admin" && section === "analytics") return <AnalyticsDashboard detailed />;
@@ -51,23 +54,35 @@ export default async function DashboardSection({
     }
   }
   if (role === "Manager" && section === "bookings") return <ManagerBookingRequests />;
-  if (role === "Manager" && section === "calendar") return <ManagerConfirmedEvents />;
+  if (role === "Manager" && section === "calendar") return <ManagerConfirmedEvents calendar />;
+  if (role === "Manager" && section === "events") return <ManagerConfirmedEvents />;
   if (role === "Manager" && section === "packages") return <ManagerPackages />;
   if (role === "Manager" && section === "payments") return <ManagerPayments />;
   if (role === "Manager" && section === "profile") return <ManagerProfile />;
   if (role === "Admin") {
+    const filters = await searchParams;
+    const managerId =
+      typeof filters?.managerId === "string" && /^[a-f0-9]{24}$/.test(filters.managerId)
+        ? filters.managerId
+        : "";
     switch (section) {
       case "managers":
         return <AdminManagers />;
       case "customers":
         return <AdminCustomers />;
       case "packages":
-        return <AdminPackages />;
+        return <AdminPackages initialManager={managerId} key={managerId} />;
       case "bookings":
-        return <AdminBookings />;
+        return (
+          <AdminBookings
+            initialManager={managerId}
+            outstanding={filters?.awaiting === "true"}
+            key={managerId + filters?.awaiting}
+          />
+        );
       case "transactions":
         return <AdminTransactions />;
     }
   }
-  return <DashboardSectionPage role={role} item={item} />;
+  return <DashboardSectionPage role={role} section={section} />;
 }

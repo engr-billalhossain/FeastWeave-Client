@@ -16,7 +16,7 @@ test("eligible review input posts once to its booking-scoped endpoint", async ()
     submitCustomerReview("booking-1", {
       rating: 5,
       feedback: "  Excellent service.  ",
-      publicationConsent: true,
+      publishConsent: true,
     }),
   ).resolves.toBeUndefined();
   expect(request).toHaveBeenCalledWith("/bookings/booking-1/reviews", {
@@ -24,7 +24,7 @@ test("eligible review input posts once to its booking-scoped endpoint", async ()
     body: {
       rating: 5,
       feedback: "Excellent service.",
-      publicationConsent: true,
+      publishConsent: true,
     },
   });
 });
@@ -34,7 +34,7 @@ test("invalid reviews are rejected before reaching the API", async () => {
     submitCustomerReview("booking-1", {
       rating: 6,
       feedback: "Review",
-      publicationConsent: false,
+      publishConsent: false,
     }),
   ).rejects.toBeInstanceOf(CustomerDashboardError);
   expect(request).not.toHaveBeenCalled();

@@ -19,7 +19,7 @@ const publicCategory = categorySchema.partial({
   icon: true,
   image: true,
 });
-const card = z.object({
+export const packageCardSchema = z.object({
   id,
   name: text,
   category,
@@ -29,7 +29,7 @@ const card = z.object({
   currency: z.literal("BDT"),
   minGuests: z.int().positive(),
 });
-const details = card.extend({
+const details = packageCardSchema.extend({
   // The customer sends the observed revision back with a request so stale
   // terms are rejected before a booking is created.
   version: z.int().positive(),
@@ -43,7 +43,7 @@ const details = card.extend({
   additionalInfo: z.string(),
 });
 const page = z.object({
-  data: z.array(card),
+  data: z.array(packageCardSchema),
   meta: z.object({
     page: z.int().positive(),
     pageSize: z.int().positive(),
@@ -52,7 +52,7 @@ const page = z.object({
   }),
 });
 const testimonial = z.object({ id, feedback: text, rating: z.int().min(1).max(5) });
-export type PackageSummary = z.infer<typeof card>;
+export type PackageSummary = z.infer<typeof packageCardSchema>;
 export type PackagePage = z.infer<typeof page>;
 export type PackageDetails = z.infer<typeof details>;
 export type MenuItem = PackageDetails["menu"][number];

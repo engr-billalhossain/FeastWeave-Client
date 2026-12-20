@@ -3,22 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  ArrowUpRight,
-  Bot,
-  Check,
-  ChefHat,
-  LoaderCircle,
-  MessageCircle,
-  Send,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, Bot, Check, ChefHat, LoaderCircle, Send, Sparkles, X } from "lucide-react";
 import { PackagePhoto } from "@/components/catalogue/package-card";
 import { Button } from "@/components/ui/button";
 import { formatPrice } from "@/lib/catalogue";
 import { priceMinor } from "@/lib/package-search";
 import { z } from "zod";
+import { AssistantToggle } from "./assistant-toggle";
 
 const cardSchema = z
   .object({
@@ -209,8 +200,8 @@ const greeting: ChatMessage = {
   text: "Welcome! Tell me your event type, guest count, total budget, and food preferences. I’ll compare real packages and their published menus. A manager must confirm availability for your date.",
 };
 
-export function CateringAssistant() {
-  const [open, setOpen] = useState(false);
+export function CateringAssistant({ initialOpen = false }: { initialOpen?: boolean } = {}) {
+  const [open, setOpen] = useState(initialOpen);
   const [messages, setMessages] = useState<ChatMessage[]>([greeting]);
   const [composer, setComposer] = useState("");
   const [eventType, setEventType] = useState("");
@@ -223,6 +214,8 @@ export function CateringAssistant() {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(1);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
 
   useEffect(() => {
     if (!open) return;
@@ -278,10 +271,11 @@ export function CateringAssistant() {
     }
     setTyping(true);
     try {
+      pending.current = new AbortController();
       const response = await fetch(api + "/assistant/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.any([AbortSignal.timeout(20_000), pending.current.signal]),
         body: JSON.stringify(request),
       });
       if (!response.ok) {
@@ -311,6 +305,7 @@ export function CateringAssistant() {
         { id: assistantId, role: "assistant", text, retry: request },
       ]);
     } finally {
+      pending.current = null;
       setTyping(false);
     }
   }
@@ -504,26 +499,7 @@ export function CateringAssistant() {
         )}
       </AnimatePresence>
 
-      <button
-        type="button"
-        ref={toggleRef}
-        aria-label={
-          open ? "Close FeastWeave catering assistant" : "Open FeastWeave catering assistant"
-        }
-        aria-expanded={open}
-        aria-controls="assistant-panel"
-        onClick={() => setOpen((value) => !value)}
-        className={`fixed right-4 bottom-4 z-50 grid size-14 place-items-center rounded-full bg-forest px-0 text-champagne shadow-[0_10px_30px_rgba(16,55,46,0.3)] transition hover:bg-forest-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:right-5 sm:bottom-5 ${open ? "invisible" : ""}`}
-      >
-        {open ? (
-          <X aria-hidden="true" className="size-5" />
-        ) : (
-          <>
-            <MessageCircle aria-hidden="true" className="size-5" />
-            <span className="sr-only">Chat with our event catering assistant</span>
-          </>
-        )}
-      </button>
+      <AssistantToggle ref={toggleRef} open={open} onClick={() => setOpen((value) => !value)} />
     </>
   );
 }

@@ -5,18 +5,12 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  ArrowUpRight,
-  CalendarDays,
   CheckCircle2,
   CircleDollarSign,
-  ClipboardList,
   CreditCard,
   Eye,
   EyeOff,
-  Package,
   Search,
-  Store,
-  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useDashboardAccount } from "@/components/auth/dashboard-guard";
@@ -46,7 +40,6 @@ import {
   changeAdminUserRole,
   changeManagerAccess,
   createAdminIssue,
-  getAdminOverview,
   getAdminPackage,
   getAdminPaymentSummary,
   listAdminBookings,
@@ -133,11 +126,13 @@ function PageHeading({
 }) {
   return (
     <header className="mb-7">
-      <p className="text-xs font-bold tracking-[0.16em] text-[#7b8b80] uppercase">{eyebrow}</p>
+      <p className="text-xs font-bold tracking-[0.16em] text-muted-foreground uppercase">
+        {eyebrow}
+      </p>
       <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-0.04em] text-[#23372f] sm:text-[2.4rem]">
         {title}
       </h1>
-      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#748078]">{description}</p>
+      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>
     </header>
   );
 }
@@ -203,7 +198,7 @@ function SearchBox({
     <label className="relative block min-w-0 flex-1">
       <Search
         aria-hidden="true"
-        className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[#87938c]"
+        className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
       />
       <Input
         type="search"
@@ -297,155 +292,8 @@ function Confirmation({
 function Detail({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium text-[#78837d]">{label}</dt>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-sm font-medium wrap-anywhere text-[#34473c]">{value}</dd>
-    </div>
-  );
-}
-
-export function AdminOverview() {
-  const account = useDashboardAccount();
-  const overview = useQuery({
-    queryKey: ["admin-overview", account.user.id],
-    queryFn: ({ signal }) => getAdminOverview(signal),
-    retry: false,
-  });
-  const report = overview.data;
-  const metrics = [
-    {
-      label: "Customers",
-      value: report?.customerCount ?? 0,
-      note: "Registered customer accounts",
-      icon: Users,
-    },
-    {
-      label: "Catering managers",
-      value: report?.managerCount ?? 0,
-      note: "Manager profiles",
-      icon: Store,
-    },
-    {
-      label: "Active packages",
-      value: report?.packageCount ?? 0,
-      note: "Not archived",
-      icon: Package,
-    },
-    {
-      label: "Platform bookings",
-      value: report?.bookingCount ?? 0,
-      note: "All recorded requests",
-      icon: ClipboardList,
-    },
-    {
-      label: "Completed events",
-      value: report?.statusCounts.Completed ?? 0,
-      note: "Service completed",
-      icon: CalendarDays,
-    },
-    {
-      label: "Verified revenue",
-      value: report?.netMinor ?? "0",
-      note: "Settlements less refunds",
-      icon: CircleDollarSign,
-    },
-  ];
-  return (
-    <div className="space-y-7">
-      <PageHeading
-        title="Platform overview"
-        description="A clear, current view of FeastWeave activity and verified financial performance."
-      />
-      {overview.isError && (
-        <ErrorNotice error={overview.error} retry={() => void overview.refetch()} />
-      )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {report
-          ? metrics.map((metric) => <MetricCard key={metric.label} {...metric} />)
-          : metrics.map((metric) => (
-              <article
-                key={metric.label}
-                className="rounded-2xl border border-[#e7e9e4] bg-white p-5 shadow-[0_8px_30px_-20px_rgba(27,52,43,0.2)]"
-              >
-                <p className="text-sm font-medium text-[#68746d]">{metric.label}</p>
-                <Skeleton className="mt-4 h-9 w-36" />
-                <p className="mt-2 text-xs text-[#78837d]">Awaiting platform data</p>
-              </article>
-            ))}
-      </div>
-      <div className="grid gap-5 xl:grid-cols-[1.25fr_0.75fr]">
-        <section className="overflow-hidden rounded-2xl border border-[#e7e9e4] bg-white shadow-[0_8px_30px_-20px_rgba(27,52,43,0.2)]">
-          <div className="flex items-center justify-between gap-3 border-b border-[#edf0eb] px-5 py-5">
-            <div>
-              <h2 className="font-heading text-base font-semibold text-[#23372f]">
-                Recent bookings
-              </h2>
-              <p className="mt-1 text-sm text-[#78837d]">Latest platform activity</p>
-            </div>
-            <Button asChild variant="outline" size="sm">
-              <Link href="/dashboard/admin/bookings">
-                All bookings <ArrowUpRight aria-hidden="true" />
-              </Link>
-            </Button>
-          </div>
-          <Table label="Recent bookings" className="min-w-[34rem]">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Reference</TableHead>
-                <TableHead>Package</TableHead>
-                <TableHead>Event</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {report?.recent.length ? (
-                report.recent.map((booking) => (
-                  <TableRow key={booking.id}>
-                    <TableCell className="font-semibold">{booking.reference}</TableCell>
-                    <TableCell>{booking.packageName}</TableCell>
-                    <TableCell>{formatDate(booking.eventDate)}</TableCell>
-                    <TableCell>
-                      <StatusBadge>{booking.bookingStatus}</StatusBadge>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={4} className="h-28 text-center text-[#78837d]">
-                    {overview.isPending
-                      ? "Loading recent bookings…"
-                      : "No bookings have been recorded yet."}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </section>
-        <section className="rounded-2xl border border-[#e7e9e4] bg-white p-5 shadow-[0_8px_30px_-20px_rgba(27,52,43,0.2)] sm:p-6">
-          <h2 className="font-heading text-base font-semibold text-[#23372f]">Booking status</h2>
-          <p className="mt-1 text-sm text-[#78837d]">Current platform distribution</p>
-          <ul className="mt-5 space-y-3">
-            {Object.entries(report?.statusCounts ?? {}).map(([status, count]) => (
-              <li key={status} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-[#59675f]">{status}</span>
-                <span className="font-semibold text-[#34473c] tabular-nums">{count}</span>
-              </li>
-            ))}
-            {!report && !overview.isError && (
-              <li className="text-sm text-[#78837d]">Loading status counts…</li>
-            )}
-          </ul>
-          <div className="mt-6 rounded-xl bg-[#f7f8f6] p-4">
-            <p className="text-xs font-semibold text-[#65746b]">Payment monitoring</p>
-            <p className="mt-1 text-sm font-semibold text-[#34473c]">
-              {report?.successfulCount ?? "—"} verified settlements ·{" "}
-              {report?.outstandingCount ?? "—"} balances due
-            </p>
-            <p className="mt-1 text-xs text-[#78837d]">
-              Paid status is determined by the payment verification service.
-            </p>
-          </div>
-        </section>
-      </div>
     </div>
   );
 }
@@ -486,6 +334,14 @@ function ManagerDetails({
             </div>
             <dl className="grid gap-4 rounded-xl bg-[#f7f8f6] p-4 sm:grid-cols-2">
               <Detail label="Business" value={account.business?.name ?? "Not provided"} />
+              <div className="flex flex-wrap gap-3 text-sm font-semibold text-forest underline">
+                <Link href={"/dashboard/admin/packages?managerId=" + account.id}>
+                  View packages
+                </Link>
+                <Link href={"/dashboard/admin/bookings?managerId=" + account.id}>
+                  View bookings
+                </Link>
+              </div>
               <Detail label="Packages" value={account.packageCount} />
               <Detail label="Bookings" value={account.bookingCount} />
               <Detail label="Member since" value={formatDate(account.createdAt)} />
@@ -553,7 +409,7 @@ export function AdminManagers() {
       setAction(null);
       setSelected(null);
       void cache.invalidateQueries({ queryKey: ["admin-managers", account.user.id] });
-      void cache.invalidateQueries({ queryKey: ["admin-overview", account.user.id] });
+      void cache.invalidateQueries({ queryKey: ["analytics", account.user.id] });
     },
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Couldn’t update manager access."),
@@ -622,7 +478,9 @@ export function AdminManagers() {
                     <p className="font-semibold text-[#34473c]">
                       {manager.user?.name ?? "Unavailable user"}
                     </p>
-                    <p className="mt-1 text-xs text-[#78837d]">{manager.user?.email ?? "—"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {manager.user?.email ?? "—"}
+                    </p>
                   </TableCell>
                   <TableCell>{manager.business?.name ?? "Not provided"}</TableCell>
                   <TableCell>
@@ -644,7 +502,7 @@ export function AdminManagers() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={7} className="h-28 text-center text-[#78837d]">
+                <TableCell colSpan={7} className="h-28 text-center text-muted-foreground">
                   {managers.isPending
                     ? "Loading managers…"
                     : "No catering managers match these filters."}
@@ -819,7 +677,7 @@ export function AdminCustomers() {
       setSelected(null);
       void cache.invalidateQueries({ queryKey: ["admin-customers", account.user.id] });
       void cache.invalidateQueries({ queryKey: ["admin-managers", account.user.id] });
-      void cache.invalidateQueries({ queryKey: ["admin-overview", account.user.id] });
+      void cache.invalidateQueries({ queryKey: ["analytics", account.user.id] });
     },
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Couldn’t update the customer role."),
@@ -839,7 +697,9 @@ export function AdminCustomers() {
               setPage(1);
             }}
           />
-          <span className="text-xs text-[#78837d]">Search matches account name or email</span>
+          <span className="text-xs text-muted-foreground">
+            Search matches account name or email
+          </span>
         </div>
         {customers.isError && (
           <div className="p-4">
@@ -866,7 +726,9 @@ export function AdminCustomers() {
                     <p className="font-semibold text-[#34473c]">
                       {customer.user?.name ?? "Unavailable user"}
                     </p>
-                    <p className="mt-1 text-xs text-[#78837d]">{customer.user?.email ?? "—"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {customer.user?.email ?? "—"}
+                    </p>
                   </TableCell>
                   <TableCell>
                     <StatusBadge>{customer.active ? "Active" : "Inactive"}</StatusBadge>
@@ -882,7 +744,7 @@ export function AdminCustomers() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={5} className="h-28 text-center text-[#78837d]">
+                <TableCell colSpan={5} className="h-28 text-center text-muted-foreground">
                   {customers.isPending
                     ? "Loading customers…"
                     : "No customer accounts match this search."}
@@ -952,14 +814,14 @@ export function AdminCustomers() {
 
 type PackageAction = {
   offer: AdminPackage;
-  kind: "visibility" | "block" | "allow" | "archive";
+  kind: "visibility" | "block" | "allow" | "archive" | "feature";
 };
 
-export function AdminPackages() {
+export function AdminPackages({ initialManager = "" }: { initialManager?: string } = {}) {
   const account = useDashboardAccount();
   const cache = useQueryClient();
   const { search, setSearch, term } = useSearchTerm();
-  const [managerId, setManagerId] = useState("");
+  const [managerId, setManagerId] = useState(initialManager);
   const [visibility, setVisibility] = useState("All");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AdminPackage | null>(null);
@@ -986,6 +848,7 @@ export function AdminPackages() {
         }),
         ...(kind === "block" && { moderation: "Blocked" as const, visibility: "Hidden" as const }),
         ...(kind === "allow" && { moderation: "Allowed" as const }),
+        ...(kind === "feature" && { featured: !offer.featured }),
         ...(kind === "archive" && { archived: true as const }),
       });
     },
@@ -994,20 +857,25 @@ export function AdminPackages() {
       setAction(null);
       setSelected(null);
       void cache.invalidateQueries({ queryKey: ["admin-packages", account.user.id] });
-      void cache.invalidateQueries({ queryKey: ["admin-overview", account.user.id] });
-      void cache.invalidateQueries({ queryKey: ["packages"] });
+      void cache.invalidateQueries({ queryKey: ["analytics", account.user.id] });
+      for (const key of ["admin-package", "packages", "package", "wishlist"])
+        void cache.invalidateQueries({ queryKey: [key] });
     },
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Couldn’t moderate this package."),
   });
   const description =
-    action?.kind === "archive"
-      ? "Archive this package. Existing bookings keep their original terms."
-      : action?.kind === "block"
-        ? "Block this package and hide it from public search."
-        : action?.kind === "allow"
-          ? "Remove the moderation block. The current visibility setting is preserved."
-          : `Change package visibility to ${action?.offer.visibility === "Public" ? "Hidden" : "Public"}.`;
+    action?.kind === "feature"
+      ? action.offer.featured
+        ? "Remove this package from the home page selection."
+        : "Feature this package on the home page when it is public and available."
+      : action?.kind === "archive"
+        ? "Archive this package. Existing bookings keep their original terms."
+        : action?.kind === "block"
+          ? "Block this package and hide it from public search."
+          : action?.kind === "allow"
+            ? "Remove the moderation block. The current visibility setting is preserved."
+            : `Change package visibility to ${action?.offer.visibility === "Public" ? "Hidden" : "Public"}.`;
   return (
     <div>
       <PageHeading
@@ -1073,7 +941,7 @@ export function AdminPackages() {
                 <TableRow key={offer.id}>
                   <TableCell>
                     <p className="font-semibold text-[#34473c]">{offer.name}</p>
-                    <p className="mt-1 text-xs text-[#78837d]">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {offer.minGuests}+ guests · {offer.available ? "Available" : "Paused"}
                     </p>
                   </TableCell>
@@ -1095,7 +963,7 @@ export function AdminPackages() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={7} className="h-28 text-center text-[#78837d]">
+                <TableCell colSpan={7} className="h-28 text-center text-muted-foreground">
                   {packages.isPending ? "Loading packages…" : "No packages match these filters."}
                 </TableCell>
               </TableRow>
@@ -1117,8 +985,8 @@ export function AdminPackages() {
           {selected && (
             <PackageDrawerBody
               offer={selected}
-              onAction={(kind) => {
-                setAction({ offer: selected, kind });
+              onAction={(kind, offer) => {
+                setAction({ offer, kind });
                 setSelected(null);
               }}
             />
@@ -1138,15 +1006,119 @@ export function AdminPackages() {
   );
 }
 
+function CorrectPackage({ item }: { item: AdminPackage }) {
+  const cache = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const correction = useMutation({
+    mutationFn: (form: FormData) => {
+      const field = (name: string) => String(form.get(name) ?? "").trim();
+      return moderateAdminPackage(item, {
+        reason: field("reason"),
+        correction: {
+          name: field("name"),
+          description: field("description"),
+          additionalInfo: field("additionalInfo"),
+          menu: item.menu.map((dish, index) => ({
+            itemId: dish.itemId ?? dish.id ?? "",
+            name: field("dish" + index),
+            description: field("description" + index),
+            foodCategory: field("category" + index),
+          })),
+        },
+      });
+    },
+    onSuccess: () => {
+      for (const key of ["admin-package", "admin-packages", "packages", "package", "wishlist"])
+        void cache.invalidateQueries({ queryKey: [key] });
+      toast.success("Catalogue text updated.");
+      setOpen(false);
+    },
+  });
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="rounded-xl border p-4"
+    >
+      <summary className="cursor-pointer font-semibold text-forest">
+        Correct listing and menu
+      </summary>
+      {open && (
+        <form
+          className="mt-4 space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            correction.mutate(new FormData(event.currentTarget));
+          }}
+        >
+          <p className="text-sm text-muted-foreground">
+            Changes apply to future bookings. Rates, photos and previous bookings stay unchanged.
+          </p>
+          <Field label="Package name">
+            <Input name="name" defaultValue={item.name} required maxLength={160} />
+          </Field>
+          <Field label="Package description">
+            <Textarea
+              name="description"
+              defaultValue={item.description}
+              required
+              maxLength={3000}
+            />
+          </Field>
+          <Field label="Additional information">
+            <Textarea name="additionalInfo" defaultValue={item.additionalInfo} maxLength={2000} />
+          </Field>
+          {item.menu.map((dish, index) => (
+            <fieldset key={dish.itemId ?? index} className="space-y-3 border-t py-3">
+              <legend className="font-semibold">Menu item {index + 1}</legend>
+              <Field label="Dish name">
+                <Input name={"dish" + index} defaultValue={dish.name} required maxLength={160} />
+              </Field>
+              <Field label="Food category">
+                <Input
+                  name={"category" + index}
+                  defaultValue={dish.foodCategory}
+                  required
+                  maxLength={80}
+                />
+              </Field>
+              <Field label="Description">
+                <Textarea
+                  name={"description" + index}
+                  defaultValue={dish.description}
+                  required
+                  maxLength={500}
+                />
+              </Field>
+            </fieldset>
+          ))}
+          <Field label="Reason for correction">
+            <Textarea name="reason" required minLength={3} maxLength={1000} />
+          </Field>
+          {correction.isError && (
+            <p role="alert" className="text-sm text-rose-800">
+              {correction.error.message}
+            </p>
+          )}
+          <Button type="submit" loading={correction.isPending}>
+            Save corrections
+          </Button>
+        </form>
+      )}
+    </details>
+  );
+}
+
 function PackageDrawerBody({
   offer,
   onAction,
 }: {
   offer: AdminPackage;
-  onAction: (kind: PackageAction["kind"]) => void;
+  onAction: (kind: PackageAction["kind"], item: AdminPackage) => void;
 }) {
+  const account = useDashboardAccount();
   const detail = useQuery({
-    queryKey: ["admin-package", offer.id],
+    queryKey: ["admin-package", account.user.id, offer.id],
     queryFn: ({ signal }) => getAdminPackage(offer.id, signal),
     retry: false,
   });
@@ -1180,15 +1152,23 @@ function PackageDrawerBody({
           {item.menu.map((dish, index) => (
             <li key={dish.itemId ?? dish.id ?? index} className="py-3">
               <p className="text-sm font-semibold">{dish.name}</p>
-              <p className="mt-0.5 text-xs text-[#78837d]">{dish.foodCategory}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{dish.foodCategory}</p>
               <p className="mt-1 text-sm text-[#68746d]">{dish.description}</p>
             </li>
           ))}
         </ul>
       </section>
+      {!item.archivedAt && <CorrectPackage key={item.version} item={item} />}
       {!item.archivedAt && (
         <div className="flex flex-wrap gap-2 border-t border-[#edf0eb] pt-4">
-          <Button variant="outline" onClick={() => onAction("visibility")}>
+          <Button variant="outline" onClick={() => onAction("feature", item)}>
+            {item.featured ? "Remove feature" : "Feature on home"}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={item.moderation === "Blocked"}
+            onClick={() => onAction("visibility", item)}
+          >
             {item.visibility === "Public" ? (
               <>
                 <EyeOff aria-hidden="true" /> Hide listing
@@ -1201,11 +1181,15 @@ function PackageDrawerBody({
           </Button>
           <Button
             variant={item.moderation === "Blocked" ? "outline" : "destructive"}
-            onClick={() => onAction(item.moderation === "Blocked" ? "allow" : "block")}
+            onClick={() => onAction(item.moderation === "Blocked" ? "allow" : "block", item)}
           >
             {item.moderation === "Blocked" ? "Allow package" : "Block package"}
           </Button>
-          <Button variant="ghost" className="text-rose-700" onClick={() => onAction("archive")}>
+          <Button
+            variant="ghost"
+            className="text-rose-700"
+            onClick={() => onAction("archive", item)}
+          >
             Archive
           </Button>
         </div>
@@ -1214,10 +1198,14 @@ function PackageDrawerBody({
   );
 }
 
-export function AdminBookings() {
+export function AdminBookings({
+  initialManager = "",
+  outstanding = false,
+}: { initialManager?: string; outstanding?: boolean } = {}) {
+  const [awaitingPayment, setAwaiting] = useState(outstanding);
   const account = useDashboardAccount();
   const { search, setSearch, term } = useSearchTerm();
-  const [managerId, setManagerId] = useState("");
+  const [managerId, setManagerId] = useState(initialManager);
   const [eventDate, setEventDate] = useState("");
   const [bookingStatus, setBookingStatus] = useState("All");
   const [paymentStatus, setPaymentStatus] = useState("All");
@@ -1227,6 +1215,7 @@ export function AdminBookings() {
     queryKey: [
       "admin-bookings",
       account.user.id,
+      awaitingPayment,
       term,
       managerId,
       eventDate,
@@ -1236,6 +1225,7 @@ export function AdminBookings() {
     ],
     queryFn: ({ signal }) =>
       listAdminBookings({
+        awaitingPayment,
         search: term,
         managerId: managerId.trim() || undefined,
         eventDate: eventDate || undefined,
@@ -1281,6 +1271,7 @@ export function AdminBookings() {
             aria-label="Filter by event date"
           />
           <select
+            disabled={awaitingPayment}
             aria-label="Filter booking status"
             value={bookingStatus}
             onChange={(event) => {
@@ -1303,6 +1294,7 @@ export function AdminBookings() {
             ))}
           </select>
           <select
+            disabled={awaitingPayment}
             aria-label="Filter payment status"
             value={paymentStatus}
             onChange={(event) => {
@@ -1316,6 +1308,20 @@ export function AdminBookings() {
               <option key={status}>{status}</option>
             ))}
           </select>
+          <label className="flex items-center gap-2 text-sm font-medium sm:col-span-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-forest"
+              checked={awaitingPayment}
+              onChange={(event) => {
+                setAwaiting(event.target.checked);
+                setBookingStatus("All");
+                setPaymentStatus("All");
+                setPage(1);
+              }}
+            />
+            Completed with balance due
+          </label>
         </div>
         {bookings.isError && (
           <div className="p-4">
@@ -1343,7 +1349,7 @@ export function AdminBookings() {
                 <TableRow key={booking.id}>
                   <TableCell>
                     <p className="font-semibold">{booking.reference}</p>
-                    <p className="mt-1 text-xs text-[#78837d]">{booking.snapshot.name}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{booking.snapshot.name}</p>
                   </TableCell>
                   <TableCell>{booking.customerName}</TableCell>
                   <TableCell className="font-mono text-xs">{booking.managerId}</TableCell>
@@ -1364,7 +1370,7 @@ export function AdminBookings() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={8} className="h-28 text-center text-[#78837d]">
+                <TableCell colSpan={8} className="h-28 text-center text-muted-foreground">
                   {bookings.isPending ? "Loading bookings…" : "No bookings match these filters."}
                 </TableCell>
               </TableRow>
@@ -1394,6 +1400,7 @@ function BookingDetailDrawer({
   cacheKey: readonly unknown[];
 }) {
   const cache = useQueryClient();
+  const account = useDashboardAccount();
   const [issueType, setIssueType] = useState<AdminIssue["type"]>("Customer report");
   const [reason, setReason] = useState("");
   const [issueStatus, setIssueStatus] = useState<AdminIssue["status"]>("Open");
@@ -1401,7 +1408,7 @@ function BookingDetailDrawer({
   const [resolution, setResolution] = useState("");
   const [selectedIssue, setSelectedIssue] = useState<AdminIssue | null>(null);
   const issues = useQuery({
-    queryKey: ["admin-booking-issues", booking?.id],
+    queryKey: ["admin-booking-issues", account.user.id, booking?.id],
     queryFn: ({ signal }) => listAdminIssues({ bookingId: booking!.id, signal }),
     enabled: !!booking,
     retry: false,
@@ -1411,7 +1418,9 @@ function BookingDetailDrawer({
     onSuccess: () => {
       setReason("");
       toast.success("Booking issue recorded.");
-      void cache.invalidateQueries({ queryKey: ["admin-booking-issues", booking?.id] });
+      void cache.invalidateQueries({
+        queryKey: ["admin-booking-issues", account.user.id, booking?.id],
+      });
     },
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : "Couldn’t record the issue."),
@@ -1426,7 +1435,9 @@ function BookingDetailDrawer({
     onSuccess: () => {
       setSelectedIssue(null);
       toast.success("Issue disposition saved.");
-      void cache.invalidateQueries({ queryKey: ["admin-booking-issues", booking?.id] });
+      void cache.invalidateQueries({
+        queryKey: ["admin-booking-issues", account.user.id, booking?.id],
+      });
       void cache.invalidateQueries({ queryKey: cacheKey });
     },
     onError: (error) =>
@@ -1469,6 +1480,8 @@ function BookingDetailDrawer({
               <Detail label="Venue" value={booking.venue} />
               <Detail label="Contact" value={booking.contact} />
               <Detail label="Package" value={booking.snapshot.name} />
+              <Detail label="Rate per guest" value={formatMinor(booking.snapshot.unitPriceMinor)} />
+              <Detail label="Business" value={booking.snapshot.businessName} />
               <Detail label="Payment status" value={booking.paymentStatus} />
             </dl>
             {booking.specialRequirements && (
@@ -1485,7 +1498,7 @@ function BookingDetailDrawer({
                 {booking.snapshot.menu.map((dish) => (
                   <li key={dish.id} className="py-3">
                     <p className="text-sm font-semibold">{dish.name}</p>
-                    <p className="mt-0.5 text-xs text-[#78837d]">{dish.foodCategory}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{dish.foodCategory}</p>
                     <p className="mt-1 text-sm text-[#68746d]">{dish.description}</p>
                   </li>
                 ))}
@@ -1515,7 +1528,7 @@ function BookingDetailDrawer({
                         <strong>Resolution:</strong> {issue.resolution}
                       </p>
                     )}
-                    <p className="mt-2 text-xs text-[#78837d]">
+                    <p className="mt-2 text-xs text-muted-foreground">
                       {issue.history.length} audit trail entries · Updated{" "}
                       {formatDate(issue.updatedAt)}
                     </p>
@@ -1538,7 +1551,7 @@ function BookingDetailDrawer({
                 ))}
               </ul>
               {issues.data?.data.length === 0 && (
-                <p className="mt-2 text-sm text-[#78837d]">
+                <p className="mt-2 text-sm text-muted-foreground">
                   No reported issues are recorded for this booking.
                 </p>
               )}
@@ -1676,6 +1689,12 @@ export function AdminTransactions() {
         title="Transaction monitoring"
         description="Monitor payment attempts and server-verified settlements. Transaction state is read-only here; only the payment verification service can record Paid or Refunded."
       />
+      <Link
+        href="/dashboard/admin/bookings?awaiting=true"
+        className="inline-block font-semibold text-forest underline"
+      >
+        View completed bookings with a balance due
+      </Link>
       {(summary.isError || transactions.isError) && (
         <ErrorNotice error={summary.error ?? transactions.error} retry={retry} />
       )}
@@ -1759,7 +1778,7 @@ export function AdminTransactions() {
                     <p className="font-mono text-xs font-semibold">
                       {transaction.merchantTransactionId ?? transaction.reference}
                     </p>
-                    <p className="mt-1 text-xs text-[#78837d]">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {transaction.bookingReference ?? "Booking"} ·{" "}
                       {transaction.providerReference ?? "No provider reference"}
                     </p>
@@ -1782,7 +1801,7 @@ export function AdminTransactions() {
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={9} className="h-28 text-center text-[#78837d]">
+                <TableCell colSpan={9} className="h-28 text-center text-muted-foreground">
                   {transactions.isPending
                     ? "Loading transactions…"
                     : "No transaction attempts match these filters."}

@@ -7,7 +7,7 @@ export function Table({ className, label, ...props }: ComponentProps<"table"> & 
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="w-full overflow-x-auto rounded-lg"
+      className="relative w-full max-w-full overflow-x-auto overscroll-x-contain rounded-lg"
     >
       <table
         data-slot="table"

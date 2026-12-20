@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 :root {
-  --background: var(--ivory);
+  --background: #fbfcf9;
   --foreground: #202a27;
   --card: #ffffff;
   --card-foreground: var(--foreground);
@@ -10,10 +10,10 @@
   --popover-foreground: var(--foreground);
   --primary: var(--forest);
   --primary-foreground: #ffffff;
-  --forest: #173f35;
-  --forest-deep: #10372e;
-  --ivory: #faf7f0;
-  --champagne: #ebd4a4;
+  --forest: #1d4c3b;
+  --forest-deep: #143b2e;
+  --ivory: #f5f7f1;
+  --champagne: #efbb57;
   --champagne-foreground: #2d3729;
   --gold: #86622d;
   --success: #245b45;
@@ -23,26 +23,26 @@
   --progress: #315782;
   --progress-surface: #e6eef8;
   --danger-surface: #fce9e6;
-  --secondary: #e8efe8;
+  --secondary: #edf5ee;
   --secondary-foreground: var(--primary);
   --muted: var(--secondary);
-  --muted-foreground: #55655e;
+  --muted-foreground: #75817a;
   --accent: var(--secondary);
   --accent-foreground: var(--primary);
   --destructive: #a33b32;
-  --border: #e3e2d9;
-  --input: #75857e;
+  --border: #e6ebe5;
+  --input: #dfe6df;
   --ring: var(--primary);
   --chart-1: #245b45;
   --chart-2: var(--gold);
   --chart-3: #335e91;
   --chart-4: #774713;
   --chart-5: #55655e;
-  --radius: 0.5rem;
+  --radius: 0.8125rem;
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
   --font-heading: "Manrope Variable", system-ui, sans-serif;
   --font-display: "Playfair Display Variable", Georgia, serif;
   --color-forest: var(--forest);
@@ -58,7 +58,7 @@
   --color-progress: var(--progress);
   --color-progress-surface: var(--progress-surface);
   --color-danger-surface: var(--danger-surface);
-  --shadow-card: 0 2px 4px rgb(32 42 39 / 0.025), 0 7px 22px rgb(32 42 39 / 0.025);
+  --shadow-card: 0 1px 3px rgb(32 42 39 / 0.035), 0 8px 26px rgb(32 42 39 / 0.055);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -154,5 +154,36 @@ html:has(#top) {
     scroll-behavior: auto !important;
     animation: none !important;
     transition-duration: 0s !important;
+  }
+}
+
+html:has([data-workspace-nav]) {
+  scroll-padding-top: 5.25rem;
+}
+
+@media print {
+  body:has(.booking-summary) {
+    background: white;
+  }
+  [data-workspace-nav],
+  [data-sonner-toaster],
+  .booking-summary button,
+  .booking-summary a {
+    display: none !important;
+  }
+  .booking-summary section {
+    box-shadow: none;
+  }
+  .booking-summary :is(li, dl, h2, h3) {
+    break-inside: avoid;
+  }
+  .booking-summary :is(h1, h2, h3) {
+    break-after: avoid;
+  }
+}
+
+@media (width < 64rem) {
+  body:has([data-booking-bar]) [data-assistant-toggle] {
+    bottom: 6rem;
   }
 }

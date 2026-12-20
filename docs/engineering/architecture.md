@@ -1,6 +1,6 @@
 # System architecture
 
-The proposed system has a Next.js client and a modular Express API in separate repositories. Both services share one public origin where hosting permits. Express owns the [business rules](../product/business-rules.md) and writes to a transaction-capable MongoDB deployment. Browser interactions, server rendering and recovery jobs all use the same pricing and access rules.
+The implemented system has a Next.js client and a modular Express API in separate repositories. Both services can share one public origin through the Next.js auth rewrite; otherwise configure exact origins and credentialed CORS. Express owns the [business rules](../product/business-rules.md) and writes to a transaction-capable MongoDB deployment. Browser interactions, server rendering and payment reconciliation use the same pricing and access rules.
 
 ## Components and trust boundaries
 
@@ -22,11 +22,11 @@ flowchart LR
     Gateway -->|IPN and browser return| Pay["Express gateway handlers"]
     Pay -->|Validate and reconcile| Gateway
     Pay --> DB
-    Jobs["Recovery and notification worker"] --> DB
+    Jobs["Payment reconciliation worker"] --> DB
     Jobs -->|Order query| Gateway
 ```
 
-The server application handles authentication, domain requests and provider callbacks. A scheduled worker reads the [durable outbox](data-model.md#payment-ledger-and-support-records) and reconciles unresolved payments. Only server components access MongoDB, provider secrets and settlement records.
+The server application handles authentication, domain requests and provider callbacks. It persists recipient-scoped in-app notifications in the same transaction as the corresponding booking or verified payment state change. A scheduled worker reconciles unresolved payments; email notification delivery is not implemented. Only server components access MongoDB, provider secrets and settlement records.
 
 ## Ownership by layer
 
@@ -38,7 +38,7 @@ The server application handles authentication, domain requests and provider call
 | Express transport | Routing, input limits, authentication, authorization, validation, errors, request IDs | Mount the [Better Auth handler](https://better-auth.com/docs/integrations/express) before general body parsing. Isolate provider form parsing from JSON endpoints. |
 | Domain modules | Identity and access, catalogue and categories, bookings, payments, analytics, reviews, notifications, incidents and assistant | Services own state transitions, pricing and scope. Controllers adapt HTTP. Repositories apply ownership in the database query. |
 | Adapters and storage | MongoDB, signed media, gateway, Gemini, optional email | Adapters map provider messages to explicit results. Keep external calls outside retried database transactions. |
-| Recovery tasks | Pending provider verification, abandoned attempt reconciliation and event delivery | Lease work, bound retries, alert on persistent exceptions and deduplicate delivery. |
+| Recovery tasks | Pending provider verification and abandoned payment attempt reconciliation | Recheck gateway state on a bounded schedule; in-app notifications are committed with their domain event, not delivered by a worker. |
 
 ## Authentication flow
 
@@ -47,6 +47,8 @@ The server application handles authentication, domain requests and provider call
 3. Protected domain requests send a bearer JWT. Verify the signature with trusted keys, pinned algorithms, expected issuer and audience, expiry, applicable time claims and subject. Bind the signed token to a session identifier. Check the live session and account on every protected operation so that logout and suspension take effect immediately. See [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 4. Resolve current role and business from server records. Enforce action permission and object ownership on every read, write and aggregate. Require both a valid role and the appropriate relationship. This implements the [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 5. On token expiry, coordinate a single session-backed renewal. Retry a safe read once. Repeat mutations only with their original idempotency key or after reading the current result. On logout, revoke the session and clear private queries. When the network check fails, preserve the requested path and offer a retry.
+
+The Next.js proxy preserves deep links for visitors without a session cookie. The dashboard layout, client guard and Express enforce access independently. The UI keys private data by the signed-in account and compares domain ownership against the profile ID returned by `/me`. The session and authorization version change together on access changes. Provider credentials stay server-side.
 
 **Hosting dependency.** Route `/api/auth/*` and `/api/v1/*` to Express, preserving the expected public origin, cookies, request bodies and HTTPS information. For split origins, explicitly configure trusted origins, exact credentialed CORS responses, OAuth callback URLs and cookie policy. Test the deployed browser paths. Restrict cookie-authenticated changes with origin checks and CSRF protection. The gateway notification path uses provider verification separately.
 
@@ -115,6 +117,6 @@ IPN means instant payment notification. The two paths may arrive in either order
 - Better Auth creates expiring, single-use password reset tokens. Express sends reset links and change notices through [Resend](https://resend.com/docs/api-reference/emails/send-email). Links point to the configured client origin. Provider keys stay on Express.
 - Aggregate on the server from scoped booking and payment records. The [database design](data-model.md#analytics) defines which timestamps and amounts feed each chart. Recharts presents values and a text equivalent.
 - Record structured request IDs, actor and resource IDs, action outcomes, state transitions and provider latency. Redact cookies, JWTs, passwords, connection strings, validation URLs containing credentials, chat text, contact data and payment payloads. Limit access to logs and change history.
-- Monitor authentication failures, unavailable APIs, stale verification jobs, mismatched provider evidence, duplicate settlement alerts and event delivery backlog. Back up the database, rehearse restoration and reconcile gateway records after recovery. A provider outage should leave unaffected browsing and event operations available.
+- Monitor authentication failures, unavailable APIs, stale verification jobs, mismatched provider evidence, duplicate settlement alerts and notification-write failures. Back up the database, rehearse restoration and reconcile gateway records after recovery. A provider outage should leave unaffected browsing and event operations available.
 
 See the [implementation plan](../delivery/implementation-plan.md) for environment prerequisites and the [API contracts](api-contracts.md) for transport details.

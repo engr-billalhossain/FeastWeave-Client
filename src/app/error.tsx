@@ -11,7 +11,7 @@ import { Reveal } from "@/components/ui/motion";
 export default function Error({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     // Server errors arrive here with a safe message and a digest for logs.
-    console.error(error);
+    if (process.env.NODE_ENV === "development") console.error(error);
   }, [error]);
 
   const reference =

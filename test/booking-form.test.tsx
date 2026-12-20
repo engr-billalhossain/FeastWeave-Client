@@ -146,6 +146,8 @@ test("the stepper validates each step and the estimate follows the guest count",
 test("a submission sends the observed revision and reuses its key after a failure", async () => {
   mount(<BookingFlow packageId="pkg-1" />);
   await reachReview();
+  expect(api.requests).toHaveLength(0);
+  expect(document.activeElement?.textContent).toMatch(/Review your request/);
   api.fail = new BookingRequestError(503, "UNAVAILABLE", "Try again.");
   fireEvent.click(screen.getByRole("button", { name: /Send booking request/ }));
   expect(await screen.findByRole("alert")).toBeTruthy();

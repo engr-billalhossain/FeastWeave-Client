@@ -158,10 +158,10 @@ export async function saveManagedPackage(
 }
 
 export async function setManagedPackageAvailability(
-  offer: Pick<ManagedPackage, "id">,
+  offer: Pick<ManagedPackage, "id" | "version">,
   available: boolean,
 ) {
-  const current = await getManagedPackage(offer.id);
+  const current = offer.version === undefined ? await getManagedPackage(offer.id) : offer;
   const response = await responseFor(packagePath(current.id), {
     method: "PATCH",
     version: current.version,
@@ -170,8 +170,8 @@ export async function setManagedPackageAvailability(
   return z.object({ data: packageSchema }).parse(await response.json()).data;
 }
 
-export async function archiveManagedPackage(offer: Pick<ManagedPackage, "id">) {
-  const current = await getManagedPackage(offer.id);
+export async function archiveManagedPackage(offer: Pick<ManagedPackage, "id" | "version">) {
+  const current = offer.version === undefined ? await getManagedPackage(offer.id) : offer;
   await responseFor(packagePath(current.id), {
     method: "DELETE",
     version: current.version,

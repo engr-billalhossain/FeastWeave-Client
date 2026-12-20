@@ -6,15 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { useViewer } from "@/lib/auth-client";
-import { bookingHref, estimateTotal } from "@/lib/booking";
+import { bookingHref, estimateTotal, maxGuests } from "@/lib/booking";
 import { formatPrice, type PackageDetails } from "@/lib/catalogue";
 import { cn } from "@/lib/utils";
 
 export const estimate = estimateTotal;
-
-function maxGuests(unitPriceMinor: number) {
-  return Math.min(2147483647, Math.floor(Number.MAX_SAFE_INTEGER / unitPriceMinor));
-}
 
 // Only a validated, available offer gets a booking destination. Guests keep the
 // selected package through sign-in via the returnTo parameter.
@@ -137,7 +133,10 @@ export function BookingSummary({
 export function MobileBookingCta({ offer, guests }: { offer: PackageDetails; guests: string }) {
   const { valid, total } = estimate(offer, guests);
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-4 py-3 shadow-[0_-8px_24px_rgba(23,63,53,0.08)] backdrop-blur lg:hidden">
+    <div
+      data-booking-bar
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-4 py-3 shadow-[0_-8px_24px_rgba(23,63,53,0.08)] backdrop-blur lg:hidden"
+    >
       <div className="mx-auto flex max-w-xl items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground">Estimated total</p>

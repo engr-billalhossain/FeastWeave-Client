@@ -70,17 +70,17 @@ export function Hero() {
       <div className="relative public-container flex flex-1 flex-col">
         <Stagger className={styles.copy} interval={0.095}>
           <StaggerItem variants={entrance}>
-            <Kicker inverse>Curated event catering</Kicker>
+            <Kicker>Curated event catering</Kicker>
           </StaggerItem>
           <StaggerItem variants={entrance}>
             <h1 id="home-title" className={styles.title}>
               Great Food.
               <br />
-              Seamless <em className="font-normal text-champagne">Events.</em>
+              Seamless <em className="font-normal text-[#347a5d]">Events.</em>
             </h1>
           </StaggerItem>
           <StaggerItem variants={entrance}>
-            <p className="mt-6 max-w-[31rem] text-base leading-relaxed text-pretty text-ivory/90 lg:text-lg">
+            <p className="mt-6 max-w-[31rem] text-base leading-relaxed text-pretty text-foreground/80 lg:text-lg">
               From family dinners to wedding feasts, compare local caterers, menus and prices per
               guest.
             </p>
@@ -89,7 +89,7 @@ export function Hero() {
             <Button
               asChild
               variant="secondary"
-              className="min-h-13 gap-3 rounded-full px-6 hover:bg-ivory"
+              className="min-h-13 gap-3 rounded-xl px-6 hover:bg-ivory"
             >
               <Link href="/packages">
                 Explore Catering Services <ArrowRight aria-hidden="true" />
@@ -98,7 +98,7 @@ export function Hero() {
             <Button
               asChild
               variant="outline"
-              className="min-h-13 gap-3 rounded-full border-ivory/65 bg-transparent px-6 text-ivory hover:bg-ivory hover:text-forest"
+              className="min-h-13 gap-3 rounded-xl border-forest/25 bg-white/70 px-6 text-forest hover:bg-white"
             >
               <Link href="/contact#partners">
                 Become a Partner <ArrowUpRight aria-hidden="true" />
@@ -110,11 +110,11 @@ export function Hero() {
         <div className="mt-auto flex items-center justify-between gap-4 pb-6 sm:pb-8">
           <a
             href="#occasions"
-            className="group flex min-h-11 min-w-11 items-center gap-3 rounded-sm font-heading text-[10px] font-bold tracking-[.2em] text-ivory/85 uppercase transition-colors hover:text-champagne sm:text-[11px]"
+            className="group flex min-h-11 min-w-11 items-center gap-3 rounded-sm font-heading text-[10px] font-bold tracking-[.2em] text-foreground/75 uppercase transition-colors hover:text-forest sm:text-[11px]"
           >
             <ArrowDown
               aria-hidden="true"
-              className="size-4 text-champagne transition-transform motion-safe:group-hover:translate-y-1"
+              className="size-4 text-gold transition-transform motion-safe:group-hover:translate-y-1"
             />
             <span className="max-[360px]:sr-only">
               Scroll<span className="hidden sm:inline"> to explore</span>
@@ -123,10 +123,10 @@ export function Hero() {
           <div role="group" aria-label="Catering photography" className="flex items-center gap-2.5">
             <div
               aria-hidden="true"
-              className="mr-2 flex items-center gap-3 text-xs font-medium tracking-widest tabular-nums sm:mr-4"
+              className="mr-2 flex items-center gap-3 text-xs font-medium tracking-widest text-foreground tabular-nums sm:mr-4"
             >
               0{index + 1}
-              <span className="relative h-px w-14 bg-ivory/55 max-[360px]:w-8 sm:w-24">
+              <span className="relative h-px w-14 bg-forest/25 max-[360px]:w-8 sm:w-24">
                 <motion.span
                   className="absolute inset-y-0 left-0 bg-champagne"
                   initial={false}
@@ -134,7 +134,7 @@ export function Hero() {
                   transition={{ duration: reduced ? 0 : 0.35 }}
                 />
               </span>
-              <span className="text-ivory/80">0{scenes.length}</span>
+              <span className="text-muted-foreground">0{scenes.length}</span>
             </div>
             <span className="sr-only" aria-live="polite" aria-atomic="true">
               Photo {index + 1} of {scenes.length}. {scenes[index]!.alt}

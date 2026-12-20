@@ -3,7 +3,7 @@ import { dashboardRequest } from "./dashboard-account";
 
 const formats = ["image/jpeg", "image/png", "image/webp"];
 export const imageAccept = formats.join(",");
-export type ImagePurpose = "avatar" | "package" | "item" | "category";
+export type ImagePurpose = "avatar" | "package" | "item" | "category" | "business";
 export class ImageUploadError extends Error {}
 
 export function imageError(file: File) {

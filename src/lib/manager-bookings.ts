@@ -71,6 +71,7 @@ const managerPaymentSchema = z.object({
   reference: z.string().optional(),
   merchantTransactionId: z.string().optional(),
   providerReference: z.string().nullable().optional(),
+  reason: z.string().nullish(),
   amountMinor: z.int().nonnegative(),
   currency: z.literal("BDT"),
   status: z.string(),
@@ -155,7 +156,8 @@ async function responseFor(path: string, options: Parameters<typeof dashboardReq
 }
 
 function bookingsPath(options: {
-  view: "requests" | "events";
+  view: "requests" | "events" | "calendar";
+  month?: string;
   page: number;
   pageSize: number;
   search?: string;
@@ -167,6 +169,13 @@ function bookingsPath(options: {
     page: String(options.page),
     pageSize: String(options.pageSize),
   });
+  if (options.view === "calendar" && options.month) {
+    const first = options.month + "-01";
+    const last = new Date(first + "T00:00:00Z");
+    last.setUTCMonth(last.getUTCMonth() + 1, 0);
+    params.set("from", first);
+    params.set("to", last.toISOString().slice(0, 10));
+  }
   if (options.search?.trim()) params.set("search", options.search.trim());
   if (options.bookingStatus) params.set("bookingStatus", options.bookingStatus);
   if (options.awaitingPayment) params.set("awaitingPayment", "true");
@@ -174,7 +183,8 @@ function bookingsPath(options: {
 }
 
 export async function listManagerBookings(options: {
-  view: "requests" | "events";
+  view: "requests" | "events" | "calendar";
+  month?: string;
   page?: number;
   pageSize?: number;
   search?: string;
@@ -185,6 +195,7 @@ export async function listManagerBookings(options: {
   const response = await responseFor(
     bookingsPath({
       view: options.view,
+      month: options.month,
       page: options.page ?? 1,
       pageSize: options.pageSize ?? 10,
       search: options.search,
