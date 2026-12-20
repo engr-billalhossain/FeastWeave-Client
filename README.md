@@ -2,7 +2,7 @@
 
 FeastWeave connects event organizers with catering businesses. Customers compare menus and request service at a fixed price per guest. Managers confirm availability and record delivery. Administrators manage access, moderate the catalogue and investigate booking or payment issues.
 
-**Project status** — Home, Catering Services, package details, About Us and Contact are available, with route-specific skeletons and custom 401, 404 and error screens. The Contact form validates name, email, topic and message, then prepares a draft in the visitor's email app; it never claims delivery because no message-delivery endpoint is configured. The marketplace supports debounced name search, category and price-per-guest filters, price sorting, pagination and a live result count, with every filter reflected in the URL. The homepage uses the [public catalogue endpoints](docs/engineering/api-contracts.md#catalogue) for featured menus, categories and approved feedback. Login, registration, session-aware navigation and role-specific dashboards use Better Auth. Customers can request bookings, pay the immutable full balance for completed bookings through sandbox SSLCOMMERZ checkout, and review verified outcomes. Managers can inspect transaction history and completed unpaid balances. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns MongoDB, authorization, gateway verification and settlement.
+**Project status** — Home, Catering Services, package details, About Us and Contact are available, with route-specific skeletons and custom 401, 404 and error screens. A floating FeastWeave Assistant recommends real public menus using deterministic guest and budget checks on Express and structured Gemini package selection. The Contact form validates name, email, topic and message, then prepares a draft in the visitor's email app; it never claims delivery because no message-delivery endpoint is configured. The marketplace supports debounced name search, category and price-per-guest filters, price sorting, pagination and a live result count, with every filter reflected in the URL. The homepage uses the [public catalogue endpoints](docs/engineering/api-contracts.md#catalogue) for featured menus, categories and approved feedback. Login, registration, session-aware navigation and role-specific dashboards use Better Auth. Customers can request bookings, pay the immutable full balance for completed bookings through sandbox SSLCOMMERZ checkout, and review verified outcomes. Managers can inspect transaction history and completed unpaid balances. [FeastWeave Server](https://github.com/engr-billalhossain/FeastWeave-Server) owns MongoDB, authorization, gateway verification and settlement.
 
 ## Local development
 
@@ -19,6 +19,8 @@ Run the companion server version with the public catalogue routes. Restart an ol
 
 Try [Register](http://localhost:3000/register) and [Login](http://localhost:3000/login) using the configured hostname. Email/password works with `dev:local`. For Google authentication, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Express and configure [the Google callback](docs/engineering/api-contracts.md#identity-and-profiles). Keep all authentication secrets on the server.
 
+For assistant recommendations, set the server-only `GEMINI_API_KEY` in FeastWeave Server. Optionally select a supported model with `GEMINI_MODEL`; the default is `gemini-2.5-flash`. Never add the Gemini key to the client `.env` or a `NEXT_PUBLIC_*` variable.
+
 Open [Dashboard](http://localhost:3000/dashboard) to enter the workspace for the current role. Next.js checks the session with Express. The browser waits for Better Auth to finish restoring the session, obtains a short-lived JWT and checks [`GET /api/v1/me`](docs/engineering/api-contracts.md#identity-and-profiles) before rendering private content. A failed network check offers a retry. The browser keeps the JWT only for that request.
 
 Admins can open the [Admin dashboard](http://localhost:3000/dashboard/admin) to review platform activity, manage managers and customers, moderate packages, maintain categories, inspect bookings and investigate issues, and monitor transactions. Privileged changes require an audit reason; payment status remains read-only and provider-verified. For an existing database, run `npm run db:setup` in FeastWeave Server before starting the updated API. The `dev:local` command runs setup automatically. See the [admin API](docs/engineering/api-contracts.md#administration-and-reporting) and [category API](docs/engineering/api-contracts.md#category-management) contracts.
@@ -28,6 +30,23 @@ On the [service health page](http://localhost:3000/health), **API online** confi
 Explore the [development component library](http://localhost:3000/dev/design-system) to try the [FeastWeave design system](docs/design/design-system.md) and copy React examples. It runs without the API and returns a 404 in production.
 
 To change the API address, set `NEXT_PUBLIC_API_URL` in `.env` at the client repository root. Include `/api/v1` in the URL. Git ignores this local file. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code. The client proxies `/api/auth/*` to the origin of `NEXT_PUBLIC_API_URL`. When the public API is behind a proxy, set the server-only `API_INTERNAL_ORIGIN` to the Express origin before building and running Next.js. Avoid pointing the rewrite back to Next.js.
+
+### Photo uploads and password recovery
+
+Install the updated **FeastWeave Server** dependencies with `npm ci` on a fresh checkout. Add the following values to the **server** `.env` and restart Express. The Next.js client needs no provider credentials.
+
+| Server setting      | Where to get it                                                                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `IMGBB_API_KEY`     | Generate an [ImgBB API key](https://api.imgbb.com/).                                                              |
+| `RESEND_API_KEY`    | Create a [Resend sending key](https://resend.com/api-keys).                                                       |
+| `RESEND_FROM_EMAIL` | Use a plain address such as `accounts@yourdomain.com` on a [verified sending domain](https://resend.com/domains). |
+
+Set both Resend variables together. For a test sent only to the email address of the Resend account, [Resend allows `onboarding@resend.dev`](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain). Keep `CLIENT_ORIGIN` equal to the browser origin, normally `http://localhost:3000` in development. Use the public HTTPS origin in production.
+
+- **Photos** can be selected during email registration, in [Customer profile](http://localhost:3000/dashboard/customer/profile), in the [Manager package editor](http://localhost:3000/dashboard/manager/packages) for covers and dishes, and in [Admin categories](http://localhost:3000/dashboard/admin/categories). Use a still JPEG, PNG or WebP up to 10 MB and 40 megapixels. ImgBB links are publicly viewable. Removing a photo detaches it from the form or record and leaves the hosted file intact.
+- **Password recovery** starts at [Forgot password?](http://localhost:3000/forgot-password) on Login. The email link works once for 30 minutes. After a successful reset, all previous sessions end and the account receives a confirmation email.
+
+Run `npm test -- test/auth.test.tsx test/media.test.tsx` here and `npm run test:db` in the server. These tests simulate provider responses. Live checks require the settings above.
 
 ### Dashboard analytics
 
@@ -97,7 +116,7 @@ For [MongoDB setup and development data](docs/engineering/data-model.md#setup-an
 
 - **Web client** — Next.js App Router, TypeScript, Tailwind CSS and shadcn/ui. Public pages share a catalogue with the customer workspace. Each role has its own dashboard.
 - **API and data** — Express, TypeScript and MongoDB. Better Auth handles sign-in. The API checks the current role and record ownership, calculates booking totals and verifies payments.
-- **Integrations** — Google for sign-in, Cloudinary for images, SSLCOMMERZ for hosted checkout and Gemini for recommendations from the published catalogue.
+- **Integrations** — Google for sign-in, ImgBB for images, Resend for password recovery, SSLCOMMERZ for hosted checkout and Gemini for recommendations from the published catalogue.
 
 ## Working on a feature
 

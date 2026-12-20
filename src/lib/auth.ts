@@ -16,9 +16,8 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address.")),
   password: z.string().min(1, "Enter your password.").max(128, "Use at most 128 characters."),
 });
-export const registerSchema = loginSchema
-  .extend({
-    name: z.string().trim().min(2, "Enter your name.").max(80, "Use at most 80 characters."),
+export const resetPasswordSchema = z
+  .object({
     password: z
       .string()
       .min(8, "Use at least 8 characters.")
@@ -29,6 +28,11 @@ export const registerSchema = loginSchema
     path: ["confirmPassword"],
     message: "Passwords don’t match.",
   });
+export const forgotPasswordSchema = loginSchema.pick({ email: true });
+export const registerSchema = resetPasswordSchema.safeExtend({
+  name: z.string().trim().min(2, "Enter your name.").max(80, "Use at most 80 characters."),
+  email: loginSchema.shape.email,
+});
 
 export type AuthQuery = { returnTo?: string | string[]; error?: string | string[] };
 

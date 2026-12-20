@@ -70,6 +70,8 @@ Register by email and Google. Verify Customer on both. Check required profile fi
 
 Exercise correct and incorrect credentials, Google consent denial, allowed return paths, page refresh, token renewal, genuine expiration, logout and a second open tab. Verify no data flashes before authorization, no redirect loop and no private cache after logout.
 
+Request password recovery for known and unknown addresses. Check identical responses, rate limiting and a single-use 30-minute Resend link on the configured client origin. Verify matching password fields, expired and reused links, rejection of the old password and revocation of existing sessions.
+
 ### T09 Token rejection
 
 On an isolated test API, use controlled missing, expired, malformed, wrong-audience, wrong-issuer, revoked-session and untrusted-signature tokens. Expect 401 without mutation. Check trusted key rotation and one renewal. A valid Customer token on a manager operation receives 403.
@@ -190,7 +192,7 @@ Check the manager calendar across month and local date boundaries. Include own c
 
 ### T36 Configuration and media
 
-Inspect server configuration and client bundle for secrets and private environment values. Test wrong-owner upload, mismatched file type, invalid size, protected historic imagery and unavailable Cloudinary. Check redacted logs, effective unique indexes, backup recovery and gateway reconciliation.
+Inspect server configuration and client bundle for secrets and private environment values. Test avatar, category, package and dish uploads. Check wrong-owner attachments, mismatched file types, invalid sizes, protected historic imagery and unavailable ImgBB. Check redacted logs, effective unique indexes, backup recovery and gateway reconciliation.
 
 ### T37 Booking regression
 

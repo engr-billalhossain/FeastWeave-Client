@@ -7,7 +7,7 @@ Each section defines observable behavior for the [screens and routes](../design/
 ### S01 Platform and delivery
 
 - Build the web client with Next.js App Router and TypeScript. Use Tailwind CSS, shadcn/ui, Lucide React and Motion for React for the interface, React Hook Form and Zod for forms, TanStack Query for remote data, Sonner for notices and Recharts for charts.
-- The [Express API](../engineering/api-contracts.md) uses TypeScript and MongoDB. Better Auth handles identity through its MongoDB adapter. The server verifies tokens and checks permissions before accessing private data. Integrations include SSLCOMMERZ, Gemini and Cloudinary.
+- The [Express API](../engineering/api-contracts.md) uses TypeScript and MongoDB. Better Auth handles identity through its MongoDB adapter. The server verifies tokens and checks permissions before accessing private data. Integrations include SSLCOMMERZ, Gemini, ImgBB and Resend.
 - Build and version the client and API independently. Verify that the deployed pair uses compatible contracts, environment settings and callback URLs.
 - Load public configuration from environment variables. Keep database credentials, authentication secrets, OAuth secrets, private signing material and provider keys server-side. Do not expose them through browser bundles, logs or configuration examples.
 - Support direct navigation and refresh on public and authorized private routes. Preserve active sessions on reload. Verify sign-in, authorization and payment callbacks over HTTPS in the deployment environment. Treat unexpected 404s, gateway timeouts and cross-origin failures as release blockers.

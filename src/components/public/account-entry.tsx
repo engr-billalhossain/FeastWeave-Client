@@ -1,17 +1,12 @@
 import Image from "next/image";
+import type { ReactNode } from "react";
 import supper from "@/assets/garden-supper.webp";
 import { AuthForm } from "@/components/auth/auth-form";
 import { Card } from "@/components/ui/card";
 import { Reveal } from "@/components/ui/motion";
 import { safeReturnPath, type AuthQuery } from "@/lib/auth";
 
-export function AccountEntry({
-  register = false,
-  query,
-}: {
-  register?: boolean;
-  query: AuthQuery;
-}) {
+export function AccountCard({ children }: { children: ReactNode }) {
   return (
     <div className="public-container flex flex-1 items-center justify-center py-6 sm:py-10 lg:py-12">
       <Card className="grid w-full max-w-xl overflow-hidden rounded-[1.5rem] lg:max-w-[67rem] lg:grid-cols-[0.9fr_1.1fr]">
@@ -34,21 +29,35 @@ export function AccountEntry({
           </div>
         </div>
         <Reveal className="min-w-0 px-5 py-8 sm:px-12 sm:py-10 lg:px-14 xl:px-16">
-          <h1 className="editorial text-[clamp(1.85rem,4vw,2.65rem)] font-semibold">
-            {register ? "Create your account" : "Welcome back"}
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            {register
-              ? "Start planning your next gathering with FeastWeave."
-              : "Sign in to manage your events and bookings."}
-          </p>
-          <AuthForm
-            mode={register ? "register" : "login"}
-            returnTo={safeReturnPath(query.returnTo)}
-            oauthError={typeof query.error === "string" ? query.error : undefined}
-          />
+          {children}
         </Reveal>
       </Card>
     </div>
+  );
+}
+
+export function AccountEntry({
+  register = false,
+  query,
+}: {
+  register?: boolean;
+  query: AuthQuery;
+}) {
+  return (
+    <AccountCard>
+      <h1 className="editorial text-[clamp(1.85rem,4vw,2.65rem)] font-semibold">
+        {register ? "Create your account" : "Welcome back"}
+      </h1>
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        {register
+          ? "Start planning your next gathering with FeastWeave."
+          : "Sign in to manage your events and bookings."}
+      </p>
+      <AuthForm
+        mode={register ? "register" : "login"}
+        returnTo={safeReturnPath(query.returnTo)}
+        oauthError={typeof query.error === "string" ? query.error : undefined}
+      />
+    </AccountCard>
   );
 }

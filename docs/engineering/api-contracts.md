@@ -39,6 +39,8 @@ Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) 
 | --- | --- |
 | POST `/sign-up/email` | Name of 2–80 characters after trimming, normalized email and password of 8–128 characters. Creates the identity and starts a session. |
 | POST `/sign-in/email` | Email and password. Both email endpoints accept an optional boolean `rememberMe`. |
+| POST `/request-password-reset` | Send only `email`. Known and unknown addresses get the same response. Allow three requests per normalized address per 15 minutes per server instance. Missing email configuration returns 503. |
+| POST `/reset-password` | Send `token` and `newPassword` of 8–128 characters. Better Auth consumes the token once, revokes all sessions and changes the password. An expired or used link returns `INVALID_TOKEN`. |
 | POST `/sign-in/social` | Google provider, same-origin `callbackURL` and `errorCallbackURL` for Login or Register. |
 | GET `/callback/google` | Better Auth verifies the flow and redirects to the approved destination. |
 | GET `/get-session` | Null or a display identity, session expiration and current profile role. Inactive and missing profiles cannot access the dashboard. |
@@ -47,7 +49,9 @@ Express mounts [Better Auth](https://better-auth.com/docs/integrations/express) 
 
 Send JSON from the configured client origin for POST requests. Unknown fields, including role and activation settings, are rejected before reaching provider handlers. The profile creation hook assigns Customer for both providers. Cookies are HttpOnly, SameSite=Lax and secure in production. They persist for seven days by default and renew after a day of use. Responses use `private, no-store`. Expose only approved error messages to users.
 
-Express protects `GET` and `PATCH /me`, the [package management routes](#package-management), scoped booking and payment reads, `PATCH /notifications/:id/read`, and every `/admin/*` endpoint. Admin handlers require a valid token for an active Admin profile; UI visibility is not an authorization boundary. Media upload and business profile edits remain planned.
+Resend emails link to `CLIENT_ORIGIN/reset-password#token=…`. The browser reads the fragment and submits the token only in the reset POST body. Better Auth stores a hashed verification identifier and enforces a 30-minute lifetime. The server chooses the destination.
+
+Express protects `GET` and `PATCH /me`, `POST /media`, the [package management routes](#package-management), scoped booking and payment reads, `PATCH /notifications/:id/read`, and every `/admin/*` endpoint. Admin handlers require a valid token for an active Admin profile; UI visibility is not an authorization boundary. Business profile edits remain planned.
 
 The API checks an EdDSA signature against Better Auth’s public JWKS. The issuer is `BETTER_AUTH_URL` or, when unset, `CLIENT_ORIGIN`. The subject must identify the user who owns the unexpired session in `sid`. The API compares `authorizationVersion` with the current profile and reads the role and active state from that profile on every request. Missing credentials, expired tokens, revoked sessions and stale versions return 401. A disabled account, missing profile or disallowed role returns 403. A missing or out-of-scope resource returns 404.
 
@@ -56,11 +60,13 @@ The dashboard requests a JWT with the same-origin session cookie, then sends onl
 | Method and path | Access | Input → result |
 | --- | --- | --- |
 | `GET /me` | C, M, A | `user` with ID, name, email and image, plus `profileId`, `role`, `active`, `version`, phone and address, and an assigned manager’s business summary or null. |
-| `PATCH /me` | C, M own | Expected profile version plus name, phone and address → validated profile. Name updates use the Better Auth adapter. No role or email override. |
+| `PATCH /me` | C, M own | Expected profile version plus name, phone, address and optional `imageId` → validated profile. Use an owned avatar ID to replace the photo, null to remove it or omit it to keep it. Name and image updates use the Better Auth adapter. |
 | `PATCH /me/business` | M own | Name, description, phone, address, imageId → updated business. |
-| `POST /media` | C, M, A | File and purpose → 201 media ID, safe delivery URL and dimensions. C avatar only. M avatar, business, package or item. A moderation or category. Check ownership again on attachment. |
+| `POST /media` | C, M, A | Multipart `file` and `purpose` → 201 with `data: { id, url, width, height }`. C can upload `avatar`. M can upload `avatar`, `package` or `item`. A can upload `category`. |
 | `GET /notifications` | Authenticated owner | Page and unread filter → own status events in newest-first order. |
 | `PATCH /notifications/:id/read` | Authenticated recipient, including Admin | Empty body → `id` and the first `readAt` timestamp. Repeated requests preserve that timestamp. |
+
+Upload one still JPEG, PNG or WebP of up to 10 MiB and 40 million pixels per request. The server accepts up to 24 requests per active profile per minute per instance, strips metadata and publishes WebP through ImgBB. The server checks ownership and purpose again when attaching a photo. A package may share a photo with its dishes. Oversized uploads return 413, invalid images 422, rate-limited requests 429, provider failures 502 and missing ImgBB configuration 503.
 
 ## Catalogue
 
@@ -111,7 +117,7 @@ For example, the following JSON offers lunch for BDT 500.25 per person. Replace 
 }
 ```
 
-- Choose an active category and 1–12 distinct media IDs. The first image is the cover. Every image, including an optional menu `imageId`, must belong to the manager and have a usable HTTPS delivery URL. The package API accepts media IDs only.
+- Choose an active category and 1–12 distinct media IDs. The first image is the cover. Every image, including an optional menu `imageId`, must belong to the manager and have a usable HTTPS delivery URL. The package API accepts media IDs only. Management reads include `cover`, ordered `images` and each menu row’s `image` for previews.
 - Send positive integers for `unitPriceMinor` and `minGuests`. The minimum total must fit in a safe JSON integer. The server sets BDT, ownership, moderation and featured status.
 - `available` defaults to true, `visibility` to `Hidden` and `additionalInfo` to an empty string. Set `available` to false to pause an offer without changing its visibility. A manager cannot override a moderation block.
 - Send 1–100 complete menu rows. A patch that includes `menu` replaces the array. Keep each existing `itemId` once for rows you retain, omit it for new rows and leave removed rows out. Omitting a row's `imageId` clears its photo. There is no independent menu endpoint.
@@ -244,13 +250,17 @@ Send JSON to `POST /api/v1/admin/categories` with an active Admin's bearer token
 ```
 
 - Require a name of 1–160 characters and a description of 1–1,000 characters. Names use NFKC, collapsed whitespace and case-insensitive uniqueness. Slugs are lowercase Unicode words separated by single hyphens, up to 160 characters. Reserve 24 hexadecimal digits for IDs. Omitting the slug on creation generates it from the name. Renaming leaves it unchanged unless the edit includes a slug. Duplicate names or slugs, including hidden ones, return 409 `DUPLICATE_CATEGORY`.
-- Supply at least one of `icon` or `imageId`. Use `null` to clear either field on an edit. Icons are `utensils`, `soup`, `cake`, `heart`, `briefcase-business`, `trees`, `users`, `chef-hat`, `coffee`, `cooking-pot`, `party-popper` and `leaf`. A new image reference must identify an existing media record owned by the acting admin with a usable HTTPS URL. The separate media upload endpoint is planned.
+- Supply at least one of `icon` or `imageId`. Use `null` to clear either field on an edit. Icons are `utensils`, `soup`, `cake`, `heart`, `briefcase-business`, `trees`, `users`, `chef-hat`, `coffee`, `cooking-pot`, `party-popper` and `leaf`. A new image reference must identify an existing media record owned by the acting admin with a usable HTTPS URL. Upload a new category photo with `POST /media` using purpose `category`.
 - Visibility uses `active`, which defaults to true. Setting it to false removes the category and its packages from discovery. The admin count includes every unarchived package, even hidden or blocked ones. Reassign or archive them before retrying a 409 `CATEGORY_IN_USE`.
 - Single admin records return a quoted version in `ETag`. Send that value as `If-Match` for edits and deletion. A missing version returns 428, a malformed version returns 400 and a stale one returns 412. Send only changed fields for a partial edit and no body for deletion. The server records a successful mutation and its audit entry in one transaction.
 
 ## FeastWeave Assistant
 
-`POST /assistant/messages` accepts a bounded message, recent dialogue and optional event type, guest count, budgetMinor and preferences. Allow rate-limited public catalogue questions and authenticated customer use. Return one of answer, clarification or noMatches plus server-rendered text and eligible package cards. Each card uses an actual ID, current name, menu references, price, optional estimate and detail link. Invalid constraints → 422, throttling → 429, unusable model response or dependency outage → 503 with safe fallback. Never pass account documents or internal prompts through the response.
+`POST /assistant/messages` accepts JSON up to 8 KiB with a message (1–700 characters) and optional event type (1–80 characters), guest count (1–100,000), total `budgetMinor` and food preferences (up to 240 characters). The public endpoint is limited to 12 requests per client IP per minute. Ask for event type, guest count and budget when missing.
+
+The server queries only currently published packages that are available, approved, managed by an active Manager with an authorized business, and in an active category. It checks minimum guests, total budget and exact published menu wording for food preferences, then calculates totals using integer minor currency units before calling Gemini. Gemini receives bounded public catalogue context and deterministic compatibility results, never the chat text, account data or credentials. Its structured output may select only supplied package IDs; the server validates every ID and generates the response text and cards from MongoDB data. Prices and menu references must remain the stored values. Return `answer`, `clarification` or `noMatches`. No-match responses explain whether the catalogue, minimum guest count, total budget or published menu preferences prevented a recommendation. Every response clarifies that a manager must confirm event-date availability.
+
+Invalid input → 422, oversized body → 413, throttling → 429 and missing catalogue or unusable Gemini response → 503 with a safe error and retry guidance. Never pass account documents, private prompts or user-entered messages to Gemini; do not log chat content.
 
 ## Extensions
 

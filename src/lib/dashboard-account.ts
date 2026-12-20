@@ -23,7 +23,7 @@ export type DashboardRequest = {
 // expired or its authorization version changed. Renew once through the cookie.
 export async function dashboardRequest(path: string, options: DashboardRequest = {}) {
   const { signal, method, body, version, idempotencyKey } = options;
-  const limit = AbortSignal.timeout(10000);
+  const limit = AbortSignal.timeout(body instanceof FormData ? 60_000 : 10_000);
   const timeout = signal ? AbortSignal.any([signal, limit]) : limit;
   for (let attempt = 0; attempt < 2; attempt++) {
     const { data, error } = await authClient.token({

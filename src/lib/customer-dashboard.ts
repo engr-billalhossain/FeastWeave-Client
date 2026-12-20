@@ -183,7 +183,7 @@ export async function getCustomerProfile(signal?: AbortSignal) {
 
 export async function updateCustomerProfile(
   version: number,
-  fields: { name: string; phone: string; address: string },
+  fields: { name: string; phone: string; address: string; imageId?: string | null },
 ) {
   const response = await responseFor("/me", {
     method: "PATCH",
@@ -192,6 +192,7 @@ export async function updateCustomerProfile(
       name: fields.name.trim(),
       phone: fields.phone.trim(),
       address: fields.address.trim(),
+      imageId: fields.imageId,
     },
   });
   return profile.parse(z.object({ data: profile }).parse(await response.json()).data);

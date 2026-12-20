@@ -14,7 +14,8 @@ flowchart LR
     Auth <--> Google["Google OAuth"]
     Auth -->|MongoDB adapter| DB[("MongoDB")]
     API -->|Authorization and business rules| DB
-    API -->|Signed uploads| Images["Cloudinary"]
+    API -->|Processed photos| Images["ImgBB"]
+    Auth -->|Password recovery| Email["Resend"]
     API -->|Eligible public packages| AI["Gemini"]
     API -->|Session and validation| Gateway["SSLCOMMERZ"]
     Browser -->|Hosted checkout| Gateway
@@ -110,7 +111,8 @@ IPN means instant payment notification. The two paths may arrive in either order
 
 ## Media, analytics and operations
 
-- Express accepts an authorized image upload, validates the file and purpose, checks size, decodes allowed formats, strips unnecessary metadata and uses a [signed Cloudinary upload](https://cloudinary.com/documentation/upload_images). Store an owner-bound media reference. Never delete imagery referenced by booking history. Clean up unreferenced uploads after a grace period.
+- Express verifies the owner and purpose of a photo, bounds the upload, checks the decoded format and strips metadata before sending WebP to [ImgBB](https://api.imgbb.com/). MongoDB holds the owner, namespaced provider ID, version, public URL and creation time. Removing a reference leaves the hosted file intact, including images used in booking history.
+- Better Auth creates expiring, single-use password reset tokens. Express sends reset links and change notices through [Resend](https://resend.com/docs/api-reference/emails/send-email). Links point to the configured client origin. Provider keys stay on Express.
 - Aggregate on the server from scoped booking and payment records. The [database design](data-model.md#analytics) defines which timestamps and amounts feed each chart. Recharts presents values and a text equivalent.
 - Record structured request IDs, actor and resource IDs, action outcomes, state transitions and provider latency. Redact cookies, JWTs, passwords, connection strings, validation URLs containing credentials, chat text, contact data and payment payloads. Limit access to logs and change history.
 - Monitor authentication failures, unavailable APIs, stale verification jobs, mismatched provider evidence, duplicate settlement alerts and event delivery backlog. Back up the database, rehearse restoration and reconcile gateway records after recovery. A provider outage should leave unaffected browsing and event operations available.

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { PublicFooter } from "@/components/public/footer";
 import { SessionNavbar } from "@/components/auth/session-navbar";
+import { CateringAssistant } from "@/components/assistant/catering-assistant";
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
@@ -20,6 +21,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <PublicFooter />
+      <CateringAssistant />
     </div>
   );
 }

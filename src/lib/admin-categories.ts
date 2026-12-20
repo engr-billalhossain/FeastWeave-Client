@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { categorySchema } from "./catalogue";
 import { dashboardRequest, type DashboardRequest } from "./dashboard-account";
+import { uploadImage } from "./media";
 
 const adminCategory = categorySchema.extend({
   active: z.boolean(),
@@ -40,7 +41,7 @@ export async function listCategories(signal: AbortSignal) {
   return z.object({ data: z.array(adminCategory) }).parse(await response.json()).data;
 }
 
-export async function saveCategory(action: CategoryAction, fields: FormData) {
+export async function saveCategory(action: CategoryAction, fields: FormData, photo?: File | null) {
   const { category, mode } = action;
   if (mode === "delete") {
     await categoryRequest(category.id, { method: "DELETE", version: category.version });
@@ -48,8 +49,13 @@ export async function saveCategory(action: CategoryAction, fields: FormData) {
   }
   const text = (key: string) => String(fields.get(key) ?? "").trim();
   const icon = text("icon") || null;
-  const imageId = text("imageId") || null;
-  if (!icon && !imageId) throw new CategoryError("Choose an icon or enter a media ID.");
+  const imageId =
+    photo === undefined
+      ? (category?.imageId ?? null)
+      : photo
+        ? (await uploadImage(photo, "category")).id
+        : null;
+  if (!icon && !imageId) throw new CategoryError("Choose an icon or upload a category photo.");
   const response = await categoryRequest(category?.id, {
     method: mode === "edit" ? "PATCH" : "POST",
     version: category?.version,

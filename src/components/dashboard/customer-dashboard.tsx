@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
+import { PhotoPicker } from "@/components/ui/photo-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -41,6 +42,8 @@ import { MetricCard } from "@/components/dashboard/metric-card";
 import { AnalyticsError, formatMinor, getPaymentSummary } from "@/lib/analytics";
 import { cancelBooking } from "@/lib/booking";
 import { formatPrice } from "@/lib/catalogue";
+import { uploadImage } from "@/lib/media";
+import { useViewer } from "@/lib/auth-client";
 import {
   canCustomerPay,
   createCustomerCheckout,
@@ -914,15 +917,22 @@ export function CustomerProfile() {
 
 function ProfileEditor({ profile }: { profile: CustomerProfile }) {
   const account = useDashboardAccount();
+  const { refetch } = useViewer();
   const queries = useQueryClient();
   const [name, setName] = useState(profile.user.name);
   const [phone, setPhone] = useState(profile.phone ?? "");
   const [address, setAddress] = useState(profile.address ?? "");
+  const [photo, setPhoto] = useState<File | null>();
   const save = useMutation({
-    mutationFn: () => updateCustomerProfile(profile.version, { name, phone, address }),
+    mutationFn: async () => {
+      const imageId = photo ? (await uploadImage(photo, "avatar")).id : photo;
+      return updateCustomerProfile(profile.version, { name, phone, address, imageId });
+    },
     onSuccess: (updated) => {
+      setPhoto(undefined);
       queries.setQueryData(["customer-profile", account.user.id], updated);
       void queries.invalidateQueries({ queryKey: ["dashboard", account.user.id] });
+      void refetch();
       toast.success("Your profile has been updated.");
     },
     onError: (error: Error) => toast.error(error.message || "Couldn’t save your profile."),
@@ -952,9 +962,17 @@ function ProfileEditor({ profile }: { profile: CustomerProfile }) {
           className="space-y-5 p-5 sm:p-6"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!invalid) save.mutate();
+            if (!invalid && !save.isPending) save.mutate();
           }}
         >
+          <PhotoPicker
+            key={profile.version}
+            label="Profile photo"
+            avatar
+            current={profile.user.image}
+            disabled={save.isPending}
+            onChange={setPhoto}
+          />
           <div className="grid gap-5 sm:grid-cols-2">
             <label className="space-y-2 text-sm font-medium text-[#34473c]">
               Full name
@@ -1025,7 +1043,7 @@ function ProfileEditor({ profile }: { profile: CustomerProfile }) {
           )}
           <div className="flex flex-wrap items-center gap-3 border-t border-[#edf0eb] pt-5">
             <Button type="submit" loading={save.isPending} disabled={invalid}>
-              Save profile
+              {save.isPending && photo ? "Uploading and saving…" : "Save profile"}
             </Button>
             {save.isSuccess && (
               <p role="status" className="text-sm text-emerald-800">

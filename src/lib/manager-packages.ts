@@ -49,7 +49,6 @@ const pageSchema = z.object({
 export type ManagedPackage = z.infer<typeof packageSchema>;
 export type ManagedPackageDetail = z.infer<typeof packageDetailSchema>;
 export type ManagedMenuItem = z.infer<typeof menuItemSchema>;
-export type UploadedPackageImage = { id: string; url: string };
 export type PackageInput = {
   name: string;
   description: string;
@@ -140,23 +139,6 @@ export async function listManagerPackages(
 export async function getManagedPackage(id: string, signal?: AbortSignal) {
   const response = await responseFor(packagePath(id), { signal });
   return z.object({ data: packageDetailSchema }).parse(await response.json()).data;
-}
-
-export async function uploadPackageImage(file: File, purpose: "package" | "item") {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-    throw new ManagerPackagesError("Choose a JPEG, PNG, or WebP image.");
-  }
-  if (file.size === 0 || file.size > 10 * 1024 * 1024) {
-    throw new ManagerPackagesError("Choose an image smaller than 10 MB.");
-  }
-  const form = new FormData();
-  form.set("file", file);
-  form.set("purpose", purpose);
-  const response = await responseFor("/media", { method: "POST", body: form });
-  const uploaded = z.object({ data: mediaSchema }).parse(await response.json()).data;
-  const id = uploaded.id ?? uploaded.mediaId;
-  if (!id) throw new ManagerPackagesError("The uploaded image response was incomplete.");
-  return { id, url: uploaded.url };
 }
 
 export async function saveManagedPackage(

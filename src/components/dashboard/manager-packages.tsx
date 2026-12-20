@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -45,11 +45,11 @@ import {
   ManagerPackagesError,
   saveManagedPackage,
   setManagedPackageAvailability,
-  uploadPackageImage,
   type ManagedPackage,
   type ManagedPackageDetail,
   type PackageInput,
 } from "@/lib/manager-packages";
+import { imageAccept, ImageUploadError, uploadImage } from "@/lib/media";
 
 const pageSize = 12;
 const packageFormSchema = z.object({
@@ -240,7 +240,9 @@ function PackageEditor({
   onSave: (input: PackageInput) => void;
 }) {
   const categories = useQuery(categoryQuery);
-  const [uploading, setUploading] = useState(0);
+  const [uploading, setUploading] = useState("");
+  const activeUpload = useRef<AbortController | null>(null);
+  useEffect(() => () => activeUpload.current?.abort(), []);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const form = useForm<PackageFormValues>({
     resolver: zodResolver(packageFormSchema),
@@ -251,31 +253,54 @@ function PackageEditor({
   useWatch({ control: form.control });
   const values = form.getValues();
 
-  async function addImage(file: File | undefined, purpose: "package" | "item", menuIndex?: number) {
-    if (!file) return;
+  async function addImages(files: File[], menuIndex?: number) {
+    if (!files.length || activeUpload.current || saving) return;
+    if (menuIndex === undefined && photos.fields.length + files.length > 12) {
+      setUploadError("Add no more than 12 package photos.");
+      return;
+    }
+    const controller = new AbortController();
+    activeUpload.current = controller;
     setUploadError(null);
-    setUploading((count) => count + 1);
     try {
-      const uploaded = await uploadPackageImage(file, purpose);
-      if (menuIndex === undefined) {
-        photos.append(uploaded);
-      } else {
-        form.setValue(`menu.${menuIndex}.image`, uploaded, { shouldDirty: true });
+      for (const [index, file] of files.entries()) {
+        setUploading(
+          files.length > 1
+            ? `Uploading photo ${index + 1} of ${files.length}…`
+            : "Uploading photo…",
+        );
+        const uploaded = await uploadImage(
+          file,
+          menuIndex === undefined ? "package" : "item",
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        if (menuIndex === undefined) {
+          if (form.getValues("images").some(({ id }) => id === uploaded.id)) {
+            throw new ImageUploadError("This photo is already in the package.");
+          }
+          photos.append(uploaded);
+        } else {
+          form.setValue(`menu.${menuIndex}.image`, uploaded, { shouldDirty: true });
+        }
       }
-      toast.success("Image uploaded securely.");
+      toast.success(files.length === 1 ? "Photo uploaded." : "Photos uploaded.");
     } catch (error) {
+      if (controller.signal.aborted) return;
       const message =
-        error instanceof ManagerPackagesError
+        error instanceof ImageUploadError
           ? error.message
           : "Couldn’t upload that image. Please try again.";
       setUploadError(message);
       toast.error(message);
     } finally {
-      setUploading((count) => count - 1);
+      activeUpload.current = null;
+      setUploading("");
     }
   }
 
   function submit(fields: PackageFormValues) {
+    if (saving || uploading) return;
     const price = Math.round(Number(fields.price) * 100);
     const minimumGuests = Number(fields.minGuests);
     if (!Number.isSafeInteger(price) || !Number.isSafeInteger(price * minimumGuests)) {
@@ -450,24 +475,26 @@ function PackageEditor({
                 Add your own food photography
               </h2>
             </div>
-            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#dce4dc] px-3.5 text-sm font-semibold text-[#365b45] transition-colors hover:bg-[#f4f7f3]">
+            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#dce4dc] px-3.5 text-sm font-semibold text-[#365b45] transition-colors hover:bg-[#f4f7f3] has-focus-visible:ring-2 has-disabled:opacity-50">
               <ImagePlus aria-hidden="true" className="size-4" />
               Add photo
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept={imageAccept}
+                multiple
                 className="sr-only"
-                disabled={uploading > 0 || photos.fields.length >= 12}
+                disabled={saving || !!uploading || photos.fields.length >= 12}
                 onChange={(event) => {
                   const input = event.currentTarget;
-                  void addImage(input.files?.[0], "package");
+                  void addImages(Array.from(input.files ?? []));
                   input.value = "";
                 }}
               />
             </label>
           </div>
           <p className="mb-4 text-sm text-[#78867d]">
-            The first image is your cover. JPEG, PNG or WebP, up to 10 MB per image.
+            Choose up to 12 photos. The first is your cover. JPEG, PNG or WebP, up to 10 MB each.
+            Photos upload to ImgBB when selected. Anyone with the image link can view them.
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <AnimatePresence initial={false}>
@@ -499,6 +526,7 @@ function PackageEditor({
                       size="icon"
                       variant="secondary"
                       aria-label={`Remove photo ${index + 1}`}
+                      disabled={saving || !!uploading}
                       className="size-9 rounded-full"
                       onClick={() => photos.remove(index)}
                     >
@@ -570,7 +598,7 @@ function PackageEditor({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={menu.fields.length === 1}
+                      disabled={saving || !!uploading || menu.fields.length === 1}
                       aria-label={`Remove menu item ${index + 1}`}
                       onClick={() => menu.remove(index)}
                       className="text-[#8b5a53] hover:text-destructive"
@@ -622,17 +650,17 @@ function PackageEditor({
                           className="size-16 shrink-0 rounded-lg"
                         />
                       ) : null}
-                      <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#dce4dc] px-3.5 text-sm font-medium text-[#365b45] hover:bg-[#f4f7f3]">
+                      <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#dce4dc] px-3.5 text-sm font-medium text-[#365b45] hover:bg-[#f4f7f3] has-focus-visible:ring-2 has-disabled:opacity-50">
                         <ImagePlus aria-hidden="true" className="size-4" />
                         {values.menu[index]?.image ? "Replace item photo" : "Add item photo"}
                         <input
                           type="file"
-                          accept="image/jpeg,image/png,image/webp"
+                          accept={imageAccept}
                           className="sr-only"
-                          disabled={uploading > 0}
+                          disabled={saving || !!uploading}
                           onChange={(event) => {
                             const input = event.currentTarget;
-                            void addImage(input.files?.[0], "item", index);
+                            void addImages(Array.from(input.files ?? []), index);
                             input.value = "";
                           }}
                         />
@@ -643,6 +671,7 @@ function PackageEditor({
                           variant="ghost"
                           size="sm"
                           onClick={() => form.setValue(`menu.${index}.image`, null)}
+                          disabled={saving || !!uploading}
                         >
                           Remove photo
                         </Button>
@@ -683,12 +712,10 @@ function PackageEditor({
           <Button type="button" variant="outline" onClick={onCancel}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            disabled={saving || uploading > 0}
-            loading={saving || uploading > 0}
-          >
-            {offer ? "Save package" : "Create package"}
+          <Button type="submit" loading={saving || !!uploading}>
+            <span aria-live="polite">
+              {uploading || (offer ? "Save package" : "Create package")}
+            </span>
           </Button>
         </div>
       </form>

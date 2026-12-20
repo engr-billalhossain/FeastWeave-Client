@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, test, vi, expect } from "vitest";
 import { toast } from "sonner";
 import { AuthForm } from "@/components/auth/auth-form";
+import { ForgotPasswordForm, ResetPasswordForm } from "@/components/auth/password-recovery";
 import { afterAuth, authPath, safeReturnPath } from "@/lib/auth";
 
 const auth = vi.hoisted(() => ({
@@ -11,6 +12,8 @@ const auth = vi.hoisted(() => ({
   refetch: vi.fn(),
   replace: vi.fn(),
   session: vi.fn(),
+  requestReset: vi.fn(),
+  reset: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: auth.replace }) }));
 vi.mock("@/lib/auth-client", () => ({
@@ -18,6 +21,8 @@ vi.mock("@/lib/auth-client", () => ({
   authClient: {
     signIn: { email: auth.login, social: auth.google },
     signUp: { email: auth.signup },
+    requestPasswordReset: auth.requestReset,
+    resetPassword: auth.reset,
   },
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -30,7 +35,10 @@ beforeEach(() => {
     refetch: auth.refetch,
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
 
 test("login waits for session refresh before choosing a dashboard", () => {
   auth.session.mockReturnValue({ viewer: { role: "Admin" }, refetching: true });
@@ -71,6 +79,69 @@ function enter(field: string, value: string) {
   const input = document.querySelector(`input[name="${field}"]`)!;
   fireEvent.change(input, { target: { value } });
 }
+
+test("login leads to recovery, which validates and normalizes the address without revealing membership", async () => {
+  const { unmount } = render(<AuthForm mode="login" />);
+  expect(screen.getByRole("link", { name: "Forgot password?" }).getAttribute("href")).toBe(
+    "/forgot-password",
+  );
+  unmount();
+  auth.requestReset
+    .mockResolvedValueOnce({ error: null })
+    .mockResolvedValueOnce({ error: { status: 503, message: "private details" } });
+  render(<ForgotPasswordForm />);
+  const send = () => fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+  enter("email", "missing-domain");
+  send();
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(auth.requestReset).not.toHaveBeenCalled();
+  enter("email", "MIRA@example.test");
+  send();
+  expect(await screen.findByText(/If an account exists/)).toBeTruthy();
+  expect(auth.requestReset).toHaveBeenCalledWith({ email: "mira@example.test" });
+  fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+  enter("email", "mira@example.test");
+  send();
+  expect((await screen.findByRole("alert")).textContent).toContain("temporarily unavailable");
+  expect(screen.queryByText(/private details/)).toBeNull();
+});
+
+const token = "exampleResetTokenForTest";
+test("password reset checks the confirmation and clears the token after success", async () => {
+  window.history.replaceState(null, "", "/reset-password#token=" + token);
+  auth.reset.mockResolvedValue({ error: null });
+  render(<ResetPasswordForm />);
+  const submit = screen.getByRole("button", { name: "Update password" });
+  enter("password", "a new password");
+  enter("confirmPassword", "other password");
+  fireEvent.click(submit);
+  expect(await screen.findByText("Passwords don’t match.")).toBeTruthy();
+  expect(auth.reset).not.toHaveBeenCalled();
+  enter("confirmPassword", "a new password");
+  fireEvent.click(submit);
+  expect(await screen.findByText("Password updated")).toBeTruthy();
+  expect(auth.reset).toHaveBeenCalledWith({ token, newPassword: "a new password" });
+  expect(window.location.hash).toBe("");
+  expect(auth.refetch).toHaveBeenCalledOnce();
+  expect(screen.getByRole("link", { name: /Back to sign in/ }).getAttribute("href")).toBe("/login");
+});
+
+test("missing, incomplete or expired reset links offer a fresh request", async () => {
+  const missing = render(<ResetPasswordForm />);
+  expect(screen.queryByRole("button", { name: "Update password" })).toBeNull();
+  expect(screen.getByRole("link", { name: "Request a new link" }).getAttribute("href")).toBe(
+    "/forgot-password",
+  );
+  missing.unmount();
+  window.history.replaceState(null, "", "/reset-password#token=" + token);
+  auth.reset.mockResolvedValue({ error: { code: "INVALID_TOKEN" } });
+  render(<ResetPasswordForm />);
+  enter("password", "a new password");
+  enter("confirmPassword", "a new password");
+  fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+  expect(await screen.findByText(/expired or already used/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Update password" })).toBeNull();
+});
 
 test("registration validates the confirmation and only sends normalized identity fields", async () => {
   auth.signup.mockResolvedValue({ error: null });

@@ -55,7 +55,8 @@ Identity and public navigation can proceed in parallel once the session contract
 | Hosting, HTTPS and origins | Sign-in and provider tests | Public site and API base, routing, trusted origins, OAuth callback and cookie behavior on actual domains. Check direct refresh and inactive sessions. |
 | MongoDB | Identity and writes | Separate test and live databases, scoped credentials, replica set or sharded cluster, schema validators, unique indexes, backup and restore rehearsal. |
 | Better Auth and Google | Account journey | Server secret, public auth URL, trusted origins, Google client and secret, callback URL, JWT issuer and audience, key rotation and session revocation. |
-| Cloudinary | Upload-enabled profiles and catalogue | Server credentials, allowed dimensions, file limits, access scope, image delivery host and historical media policy. |
+| ImgBB | Upload-enabled profiles and catalogue | Server API key, file and pixel limits, owner checks, public image delivery and historical media policy. |
+| Resend | Password recovery | Server API key, sender address, verified domain and public client origin for reset links. |
 | SSLCOMMERZ | Checkout and reconciliation | Separate sandbox and production stores, merchant credentials, required customer fields, order limits, HTTPS success/failure/cancel and IPN endpoints, durable job scheduling and exception owner. |
 | Gemini | Live recommendations | Server API credential, model selection, quotas, bounded inputs, timeout, approved public context and failure fallback. |
 | Content | Public release | Approved business and contact details, social links, rights-cleared food images, real categories, complete packages, permission for public reviews and no invented metrics. |

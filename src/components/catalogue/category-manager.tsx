@@ -22,6 +22,8 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { controlStyles, Input, Textarea } from "@/components/ui/input";
+import { PhotoPicker } from "@/components/ui/photo-picker";
+import { ImageUploadError } from "@/lib/media";
 import {
   CategoryError,
   listCategories,
@@ -86,31 +88,20 @@ function CategoryFields({ category }: { category?: AdminCategory }) {
           maxLength={1000}
         />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-[2fr_3fr]">
-        <Field label="Icon">
-          <select
-            name="icon"
-            className={controlStyles}
-            defaultValue={category ? (category.icon ?? "") : "utensils"}
-          >
-            <option value="">No icon</option>
-            {categoryIcons.map(({ id, label }) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Image media ID">
-          <Input
-            name="imageId"
-            defaultValue={category?.imageId ?? ""}
-            pattern="[a-fA-F0-9]{24}"
-            title="Enter a 24-character media ID"
-            placeholder="Optional with an icon"
-          />
-        </Field>
-      </div>
+      <Field label="Icon">
+        <select
+          name="icon"
+          className={controlStyles}
+          defaultValue={category ? (category.icon ?? "") : "utensils"}
+        >
+          <option value="">No icon</option>
+          {categoryIcons.map(({ id, label }) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
       <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
         <input
           type="checkbox"
@@ -128,9 +119,11 @@ function CategoryDialog({ action, children }: { action: CategoryAction; children
   const cache = useQueryClient();
   // Keep the version the admin actually reviewed, even across a background list refresh.
   const [editing, setEditing] = useState<CategoryAction | null>(null);
+  const [photo, setPhoto] = useState<File | null>();
   const mutation = useMutation({
-    mutationFn: (fields: FormData) => saveCategory(editing ?? action, fields),
+    mutationFn: (fields: FormData) => saveCategory(editing ?? action, fields, photo),
     onSuccess: () => {
+      setPhoto(undefined);
       setEditing(null);
       toast.success(action.mode === "delete" ? "Category deleted" : "Category saved");
       for (const key of ["categories", "packages", "package"]) {
@@ -147,6 +140,7 @@ function CategoryDialog({ action, children }: { action: CategoryAction; children
       onOpenChange={(open) => {
         if (mutation.isPending) return;
         mutation.reset();
+        setPhoto(undefined);
         setEditing(open ? action : null);
       }}
     >
@@ -156,7 +150,7 @@ function CategoryDialog({ action, children }: { action: CategoryAction; children
           <DialogTitle>{titles[mode]}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
             {mode !== "delete"
-              ? "Choose an icon or use the media ID of an image you own."
+              ? "Choose an icon, upload a photo or use both."
               : blocked
                 ? `“${category.name}” has ${category.packageCount} ${category.packageCount === 1 ? "package" : "packages"}. Reassign or archive all packages before deleting this category.`
                 : `No current packages use “${category.name}”. Deleting this category cannot be undone.`}
@@ -170,9 +164,17 @@ function CategoryDialog({ action, children }: { action: CategoryAction; children
           }}
         >
           {mode !== "delete" && <CategoryFields category={category} />}
+          {mode !== "delete" && (
+            <PhotoPicker
+              label="Category photo"
+              current={category?.image}
+              disabled={mutation.isPending}
+              onChange={setPhoto}
+            />
+          )}
           {mutation.isError && (
             <p role="alert" className="text-sm text-destructive">
-              {mutation.error instanceof CategoryError
+              {mutation.error instanceof CategoryError || mutation.error instanceof ImageUploadError
                 ? mutation.error.message
                 : "Couldn’t confirm this change. Check the latest category list before trying again."}
             </p>
@@ -189,7 +191,11 @@ function CategoryDialog({ action, children }: { action: CategoryAction; children
                 variant={mode === "delete" ? "destructive" : "default"}
                 loading={mutation.isPending}
               >
-                {mode === "delete" ? "Delete category" : "Save category"}
+                {mode === "delete"
+                  ? "Delete category"
+                  : mutation.isPending && photo
+                    ? "Uploading and saving…"
+                    : "Save category"}
               </Button>
             )}
           </DialogFooter>

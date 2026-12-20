@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { PhotoPicker } from "@/components/ui/photo-picker";
 import { afterAuth, authError, authPath, loginSchema, registerSchema } from "@/lib/auth";
 import { authClient, useViewer } from "@/lib/auth-client";
+import { getCustomerProfile, updateCustomerProfile } from "@/lib/customer-dashboard";
+import { uploadImage } from "@/lib/media";
+import { PasswordInput } from "./password-input";
 
 function GoogleMark() {
   return (
@@ -33,26 +37,6 @@ function GoogleMark() {
   );
 }
 
-function PasswordInput(props: ComponentProps<typeof Input>) {
-  const [visible, setVisible] = useState(false);
-  const Icon = visible ? EyeOff : Eye;
-  const label = props.name === "confirmPassword" ? "password confirmation" : "password";
-  return (
-    <div className="relative">
-      <Input {...props} type={visible ? "text" : "password"} className="min-h-12 pr-12" />
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={`${visible ? "Hide" : "Show"} ${label}`}
-        onClick={() => setVisible(!visible)}
-        className="absolute top-1/2 right-0.5 -translate-y-1/2 text-muted-foreground"
-      >
-        <Icon aria-hidden="true" />
-      </Button>
-    </div>
-  );
-}
-
 type Props = { mode: "login" | "register"; returnTo?: string; oauthError?: string };
 type Values = { email: string; password: string; name?: string; confirmPassword?: string };
 
@@ -60,7 +44,8 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
   const creating = mode === "register";
   const router = useRouter();
   const { viewer, pending, refetching, error: sessionError, refetch } = useViewer();
-  const [busy, setBusy] = useState<"email" | "google" | null>(null);
+  const [busy, setBusy] = useState<"email" | "google" | "photo" | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
   const [message, setMessage] = useState(oauthError ? authError(oauthError) : null);
   const [emailAccepted, setEmailAccepted] = useState(false);
   const role = viewer?.role;
@@ -75,7 +60,7 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
   });
 
   useEffect(() => {
-    if (pending || refetching || !role || busy === "email") return;
+    if (pending || refetching || !role || busy === "email" || busy === "photo") return;
     if (emailAccepted) toast.success(creating ? "Your account is ready." : "Welcome back.");
     router.replace(afterAuth(returnTo, role));
   }, [pending, refetching, role, busy, emailAccepted, creating, returnTo, router]);
@@ -112,10 +97,27 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
     setMessage(null);
     setEmailAccepted(false);
     try {
-      const { error } = creating
+      const { data, error } = creating
         ? await authClient.signUp.email({ name: name!, email, password })
         : await authClient.signIn.email({ email, password, rememberMe: true });
       if (error) return fail(error.code, error.status);
+      if (creating && photo) {
+        // Only upload once the new identity owns an authenticated profile.
+        setBusy("photo");
+        try {
+          const profile = await getCustomerProfile();
+          if (profile.user.id !== data.user.id) throw new Error("Session changed.");
+          const { id } = await uploadImage(photo, "avatar");
+          await updateCustomerProfile(profile.version, {
+            name: profile.user.name,
+            phone: profile.phone ?? "",
+            address: profile.address ?? "",
+            imageId: id,
+          });
+        } catch {
+          toast.warning("Your photo couldn’t be saved. Try again from your dashboard profile.");
+        }
+      }
       await refetch();
       setEmailAccepted(true);
       setBusy(null);
@@ -199,6 +201,16 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
             </Field>
           )}
         </div>
+        {creating ? (
+          <PhotoPicker label="Profile photo" avatar disabled={locked} onChange={setPhoto} />
+        ) : (
+          <Link
+            href="/forgot-password"
+            className="-my-3 inline-flex min-h-11 items-center justify-self-end rounded-sm text-sm font-semibold text-forest underline-offset-4 hover:underline"
+          >
+            Forgot password?
+          </Link>
+        )}
         {feedback && (
           <p
             role="alert"
@@ -210,20 +222,22 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
         <Button
           type="submit"
           className="mt-1 min-h-12 w-full gap-3 rounded-full"
-          loading={busy === "email" || pending || !!role}
+          loading={busy === "photo" || busy === "email" || pending || !!role}
           disabled={locked}
         >
-          {role
-            ? "Opening your account…"
-            : busy === "email"
-              ? creating
-                ? "Creating account…"
-                : "Signing in…"
-              : pending
-                ? "Checking session…"
-                : creating
-                  ? "Create account"
-                  : "Sign in"}
+          {busy === "photo"
+            ? "Uploading your photo…"
+            : role
+              ? "Opening your account…"
+              : busy === "email"
+                ? creating
+                  ? "Creating account…"
+                  : "Signing in…"
+                : pending
+                  ? "Checking session…"
+                  : creating
+                    ? "Create account"
+                    : "Sign in"}
           {!locked && <ArrowRight aria-hidden="true" />}
         </Button>
       </form>
