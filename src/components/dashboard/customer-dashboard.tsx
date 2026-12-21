@@ -557,8 +557,9 @@ function Timeline({ booking }: { booking: CustomerBooking }) {
 export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
   const account = useDashboardAccount();
   const queries = useQueryClient();
+  const bookingKey = ["customer-booking", bookingId, account.user.id];
   const bookingQuery = useQuery<CustomerBooking>({
-    queryKey: ["customer-booking", bookingId, account.user.id],
+    queryKey: bookingKey,
     refetchInterval: (query) => (query.state.data?.activeAttemptId ? 15000 : false),
     queryFn: ({ signal }) => getCustomerBooking(bookingId, signal),
     retry: false,
@@ -582,6 +583,11 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
     retry: false,
   });
   const attempts = history.data?.data ?? booking?.payments ?? [];
+  const reviewed = () => {
+    queries.setQueryData<CustomerBooking>(bookingKey, (current) =>
+      current ? { ...current, reviewSubmitted: true } : current,
+    );
+  };
   const cancel = () => {
     void queries.invalidateQueries({ queryKey: ["customer-booking", bookingId] });
     void queries.invalidateQueries({ queryKey: ["customer-bookings"] });
@@ -758,7 +764,7 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
                   </Button>
                 )}
                 {owned && <CancelAction booking={booking} onCancelled={cancel} />}
-                <PaymentAction booking={booking} />
+                <PaymentAction key={`${booking.id}:${booking.version}`} booking={booking} />
                 <Button asChild variant="outline">
                   <Link href={`${root}/payments`}>Payment history</Link>
                 </Button>
@@ -774,29 +780,34 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
         </div>
       </div>
       <div className="print:hidden">
-        <BookingReview booking={booking} />
+        <BookingReview key={booking.id} booking={booking} onReviewed={reviewed} />
       </div>
     </div>
   );
 }
 
-function BookingReview({ booking }: { booking: CustomerBooking }) {
+function BookingReview({
+  booking,
+  onReviewed,
+}: {
+  booking: CustomerBooking;
+  onReviewed: () => void;
+}) {
   const [rating, setRating] = useState(0);
   const [feedback, setFeedback] = useState("");
   const [publishConsent, setPublishConsent] = useState(false);
   const [ratingError, setRatingError] = useState("");
-  const [submitted, setSubmitted] = useState(false);
   const review = useMutation({
     mutationFn: () => submitCustomerReview(booking.id, { rating, feedback, publishConsent }),
     onSuccess: () => {
-      setSubmitted(true);
+      onReviewed();
       toast.success("Thank you for sharing your review.");
     },
     onError: (error: Error) => toast.error(error.message || "Couldn’t submit your review."),
   });
 
   if (booking.bookingStatus !== "Completed" || booking.paymentStatus !== "Paid") return null;
-  if (booking.reviewSubmitted) {
+  if (booking.reviewSubmitted && !review.isSuccess) {
     return (
       <Panel className="max-w-3xl">
         <SectionTitle title="Review your experience" description="Thank you for your feedback." />
@@ -813,7 +824,7 @@ function BookingReview({ booking }: { booking: CustomerBooking }) {
         title="Review your experience"
         description="Share feedback for this completed and paid booking."
       />
-      {submitted ? (
+      {review.isSuccess ? (
         <p role="status" className="p-5 text-sm font-medium text-emerald-800 sm:p-6">
           Your review has been submitted. Thank you.
         </p>
@@ -1015,7 +1026,7 @@ export function CustomerPayments() {
                     <span className="font-semibold">
                       {formatPrice(booking.snapshot.totalMinor)}
                     </span>
-                    <PaymentAction booking={booking} />
+                    <PaymentAction key={`${booking.id}:${booking.version}`} booking={booking} />
                   </div>
                 </li>
               ))}

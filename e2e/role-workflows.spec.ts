@@ -253,11 +253,13 @@ test("public search, sort and reload keep the same menu and private actions requ
   const search = page.getByLabel("Search packages by name");
   await search.fill("Garden lunch");
   await search.press("Enter");
-  await expect(page).toHaveURL(/[?&]q=Garden(\\+|%20)lunch/i);
-  await page.getByRole("combobox", { name: "Sort by" }).selectOption("priceAsc");
+  await expect(page).toHaveURL((url) => url.searchParams.get("q") === "Garden lunch");
+  await page.getByRole("combobox", { name: "Sort by" }).click();
+  await page.getByRole("option", { name: "Price low to high" }).click();
   await expect(page).toHaveURL(/sort=priceAsc/);
   await page.reload();
   await expect(search).toHaveValue("Garden lunch");
+  await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveText("Price low to high");
   await expect(page.getByRole("heading", { name: "Garden lunch" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Office lunch" })).toHaveCount(0);
   await fits(page, 375);

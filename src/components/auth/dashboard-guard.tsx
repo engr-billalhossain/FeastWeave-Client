@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { Activity, createContext, useContext, useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -66,34 +66,55 @@ export function DashboardGuard({ role, userId, children }: GuardProps) {
   const { viewer, pending, refetching, error } = useViewer();
   const login = authPath("/login", safeReturnPath(pathname) ?? dashboardPaths[role]);
 
-  // During a background refresh Better Auth may still expose the previous user.
-  if (pending || refetching) return checking;
+  if (pending || (refetching && !viewer)) return checking;
   if (error && error.status !== 401) return <DashboardProblem disabled={error.status === 403} />;
   if (!viewer || error) return <DashboardRedirect href={login} />;
   if (viewer.user.id !== userId) return <DashboardProblem />;
   // A promotion can leave the browser with an older role than the server.
   // Let /me resolve the destination to avoid bouncing between dashboards.
   return (
-    <AccountCheck key={viewer.role} userId={userId} role={role} login={login}>
+    <AccountCheck
+      key={`${userId}:${role}:${viewer.role}`}
+      userId={userId}
+      role={role}
+      login={login}
+      refetching={refetching}
+    >
       {children}
     </AccountCheck>
   );
 }
 
-function AccountCheck({ userId, role, login, children }: GuardProps & { login: string }) {
+function AccountCheck({
+  userId,
+  role,
+  login,
+  refetching,
+  children,
+}: GuardProps & { login: string; refetching: boolean }) {
   const access = useQuery({
     queryKey: ["dashboard", userId, role],
     queryFn: ({ signal }) => readDashboardAccount(signal),
+    enabled: !refetching,
     retry: false,
     gcTime: 0,
   });
   if (access.isPaused) return <DashboardProblem />;
-  if (access.isPending || access.isFetching) return checking;
+  if (access.isPending) return checking;
   if (access.isError) return <DashboardProblem />;
   if (access.data.status === "disabled") return <DashboardProblem disabled />;
   if (access.data.status === "guest") return <DashboardRedirect href={login} resetSession />;
   const { account } = access.data;
   if (account.user.id !== userId) return <DashboardProblem />;
   if (account.role !== role) return <DashboardRedirect href={dashboardPaths[account.role]} />;
-  return <AccountContext value={account}>{children}</AccountContext>;
+  // Keep a verified user's drafts hidden while the session and /me are rechecked.
+  const refreshing = refetching || access.isFetching;
+  return (
+    <>
+      {refreshing && checking}
+      <Activity mode={refreshing ? "hidden" : "visible"}>
+        <AccountContext value={account}>{children}</AccountContext>
+      </Activity>
+    </>
+  );
 }

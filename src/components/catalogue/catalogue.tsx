@@ -5,10 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronDown, Search, SearchX } from "lucide-react";
+import { ArrowRight, Search, SearchX } from "lucide-react";
 import banquet from "@/assets/home/banquet.webp";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { categoryQuery, packageQuery } from "@/lib/catalogue";
 import { packagesHref, readPackageFilters, type MarketplaceFilters } from "@/lib/package-search";
@@ -198,28 +199,25 @@ function Marketplace({ filters, basePath }: { filters: MarketplaceFilters; baseP
                 <Skeleton className="h-6 w-32" />
               ) : null}
             </div>
-            <label className="relative flex min-h-11 items-center gap-2 rounded-full border border-forest/30 bg-white/70 pr-3 pl-4 text-sm">
+            <div className="flex min-h-12 items-center gap-1.5 rounded-full border border-forest/20 bg-white/80 py-1 pr-1 pl-4 text-sm shadow-sm transition-colors focus-within:border-forest/40 focus-within:ring-2 focus-within:ring-gold/40 focus-within:ring-offset-2 hover:border-forest/35 max-sm:pl-1.5">
               <span className="hidden text-muted-foreground md:inline">Sort by</span>
-              <select
+              <Select
                 aria-label="Sort by"
-                value={sort ?? ""}
-                className="min-h-11 appearance-none rounded-full pr-6 font-medium text-forest"
-                onChange={(event) => {
-                  const value = event.target.value;
+                value={sort ?? "recent"}
+                placeholder="Recently updated"
+                options={[
+                  { value: "recent", label: "Recently updated" },
+                  { value: "priceAsc", label: "Price low to high" },
+                  { value: "priceDesc", label: "Price high to low" },
+                ]}
+                className="min-h-10 w-auto min-w-[12rem] rounded-full border-0 bg-transparent py-2 pr-3 pl-2 font-semibold text-forest shadow-none hover:border-transparent focus:border-transparent"
+                onValueChange={(value) => {
                   change({
                     sort: value === "priceAsc" || value === "priceDesc" ? value : undefined,
                   });
                 }}
-              >
-                <option value="">Recently updated</option>
-                <option value="priceAsc">Price low to high</option>
-                <option value="priceDesc">Price high to low</option>
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute right-3 size-4 text-forest"
               />
-            </label>
+            </div>
           </div>
           <ActiveFilters
             filters={filters}

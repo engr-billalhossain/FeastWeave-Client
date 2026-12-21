@@ -237,16 +237,18 @@ function PackageEditor({
   offer?: ManagedPackageDetail;
   saving: boolean;
   onCancel: () => void;
-  onSave: (input: PackageInput) => void;
+  onSave: (version: number | undefined, input: PackageInput) => void;
 }) {
   const categories = useQuery(categoryQuery);
   const [uploading, setUploading] = useState("");
   const activeUpload = useRef<AbortController | null>(null);
   useEffect(() => () => activeUpload.current?.abort(), []);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // Keep If-Match tied to the values the manager started editing across background refetches.
+  const [draft] = useState(() => ({ version: offer?.version, values: formDefaults(offer) }));
   const form = useForm<PackageFormValues>({
     resolver: zodResolver(packageFormSchema),
-    defaultValues: formDefaults(offer),
+    defaultValues: draft.values,
   });
   const photos = useFieldArray({ control: form.control, name: "images" });
   const menu = useFieldArray({ control: form.control, name: "menu" });
@@ -313,7 +315,7 @@ function PackageEditor({
       });
       return;
     }
-    onSave({
+    onSave(draft.version, {
       name: fields.name.trim(),
       description: fields.description.trim(),
       categoryId: fields.categoryId,
@@ -881,12 +883,13 @@ export function ManagerPackages() {
   const [archiveTarget, setArchiveTarget] = useState<ManagedPackage | null>(null);
 
   useEffect(() => {
+    if (search.trim() === query) return;
     const timeout = window.setTimeout(() => {
       setQuery(search.trim());
       setPage(1);
     }, 250);
     return () => window.clearTimeout(timeout);
-  }, [search]);
+  }, [search, query]);
 
   const packages = useQuery({
     queryKey: ["manager", "packages", account.user.id, { query, archived, page }],
@@ -911,6 +914,12 @@ export function ManagerPackages() {
   const previewOffer = archived
     ? packages.data?.data.find((offer) => offer.id === previewId)
     : preview.data;
+
+  function withCategory(offer: ManagedPackage) {
+    const category =
+      offer.category ?? categories.data?.find((item) => item.id === offer.categoryId);
+    return { ...offer, category };
+  }
 
   function invalidatePackages() {
     void queryClient.invalidateQueries({ queryKey: ["manager", "packages", account.user.id] });
@@ -953,8 +962,10 @@ export function ManagerPackages() {
   });
   const archive = useMutation({
     mutationFn: (offer: ManagedPackage) => archiveManagedPackage(offer),
-    onSuccess: () => {
+    onSuccess: (_, offer) => {
       setArchiveTarget(null);
+      const rows = packages.data?.data;
+      if (page > 1 && rows?.length === 1 && rows[0]?.id === offer.id) setPage(page - 1);
       toast.success("Package archived. Existing booking records are unchanged.");
       invalidatePackages();
     },
@@ -1000,13 +1011,7 @@ export function ManagerPackages() {
         offer={editor.id ? detail.data : undefined}
         saving={save.isPending}
         onCancel={() => setEditor(null)}
-        onSave={(input) =>
-          save.mutate({
-            id: editor.id,
-            version: editor.id ? detail.data?.version : undefined,
-            input,
-          })
-        }
+        onSave={(version, input) => save.mutate({ id: editor.id, version, input })}
       />
     );
   }
@@ -1138,7 +1143,7 @@ export function ManagerPackages() {
               {packages.data.data.map((offer) => (
                 <PackageCard
                   key={offer.id}
-                  offer={offer}
+                  offer={withCategory(offer)}
                   archived={archived || offer.archived === true}
                   busy={availability.isPending}
                   onEdit={() => setEditor({ id: offer.id })}
@@ -1174,7 +1179,7 @@ export function ManagerPackages() {
       )}
 
       {previewId && previewOffer && (
-        <PackagePreview offer={previewOffer} onClose={() => setPreviewId(null)} />
+        <PackagePreview offer={withCategory(previewOffer)} onClose={() => setPreviewId(null)} />
       )}
       {previewId && !previewOffer && (
         <Dialog open onOpenChange={(open) => !open && setPreviewId(null)}>

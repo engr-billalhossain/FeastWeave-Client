@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { apiOrigin } from "./api-url.mjs";
 import { viewerSchema } from "./auth";
 
 // Dashboard requests must be checked by Express. Forward only the session
@@ -9,8 +10,7 @@ export async function serverViewer() {
   const session =
     jar.get("__Secure-feastweave.session_token") ?? jar.get("feastweave.session_token");
   if (!session) return { status: "guest" } as const;
-  const origin =
-    process.env.API_INTERNAL_ORIGIN ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000";
+  const origin = apiOrigin(process.env.API_INTERNAL_ORIGIN);
   const url = new URL("/api/auth/get-session?disableRefresh=true", origin);
   try {
     const response = await fetch(url, {

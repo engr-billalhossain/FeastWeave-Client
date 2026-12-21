@@ -60,6 +60,7 @@ const offer = (id: string, name: string, price: number) => ({
 });
 
 const request = vi.fn<typeof fetch>();
+const scrollIntoView = HTMLElement.prototype.scrollIntoView;
 const history = vi.hoisted(() => ({
   push: undefined as unknown as History["pushState"],
   replace: undefined as unknown as History["replaceState"],
@@ -88,6 +89,7 @@ function calls() {
 beforeEach(() => {
   request.mockReset();
   vi.stubGlobal("fetch", request);
+  HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -132,6 +134,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  HTMLElement.prototype.scrollIntoView = scrollIntoView;
   window.history.pushState = history.push;
   window.history.replaceState = history.replace;
   window.history.replaceState(null, "", "/");
@@ -217,7 +220,9 @@ test("combined category, price, search, sort and page filters reach one API requ
   for (const [key, value] of expectedParams) {
     expect(packages.searchParams.get(key), key).toBe(value);
   }
-  expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveProperty("value", "priceDesc");
+  expect(screen.getByRole("combobox", { name: "Sort by" }).textContent).toContain(
+    "Price high to low",
+  );
   expect(screen.getByRole("button", { name: "Remove “Wedding”" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Remove Banquet" })).toBeTruthy();
   expect(screen.getByRole("button", { name: /Remove From BDT\s100/ })).toBeTruthy();
@@ -234,12 +239,15 @@ test("sorting resets pagination and both controls stay synchronized with the URL
     expect(calls().some(({ searchParams }) => searchParams.get("page") === "2")).toBe(true),
   );
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
-    target: { value: "priceDesc" },
+  fireEvent.pointerDown(screen.getByRole("combobox", { name: "Sort by" }), {
+    button: 0,
+    ctrlKey: false,
+    pointerType: "mouse",
   });
+  fireEvent.click(await screen.findByRole("option", { name: "Price high to low" }));
   await waitFor(() => expect(window.location.search).toBe("?sort=priceDesc"));
-  expect((screen.getByRole("combobox", { name: "Sort by" }) as HTMLSelectElement).value).toBe(
-    "priceDesc",
+  expect(screen.getByRole("combobox", { name: "Sort by" }).textContent).toContain(
+    "Price high to low",
   );
   await waitFor(() =>
     expect(
@@ -311,7 +319,9 @@ test("chip removal and full reset restore an unfiltered catalogue", async () => 
     "value",
     "",
   );
-  expect((screen.getByRole("combobox", { name: "Sort by" }) as HTMLSelectElement).value).toBe("");
+  expect(screen.getByRole("combobox", { name: "Sort by" }).textContent).toContain(
+    "Recently updated",
+  );
   await waitFor(() =>
     expect([...calls().at(-1)!.searchParams.keys()].sort()).toEqual(["page", "pageSize"]),
   );

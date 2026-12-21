@@ -1,10 +1,10 @@
 "use client";
 
 import { z } from "zod";
+import { apiUrl } from "./api-url.mjs";
 import { viewerSchema } from "./auth";
 import { authClient } from "./auth-client";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1";
 const accountSchema = viewerSchema.pick({ user: true, role: true }).extend({
   active: z.literal(true),
   profileId: z.string().min(1),
@@ -36,7 +36,7 @@ export async function dashboardRequest(path: string, options: DashboardRequest =
     if (error?.status === 403) return { status: "disabled" } as const;
     if (error || !data?.token) throw new Error("Could not obtain an access token.");
 
-    const response = await fetch(apiUrl.replace(/\/+$/, "") + path, {
+    const response = await fetch(apiUrl + path, {
       method,
       headers: {
         Authorization: "Bearer " + data.token,

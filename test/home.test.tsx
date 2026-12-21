@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import Home from "@/app/(public)/page";
 import { Catalogue } from "@/components/catalogue/catalogue";
 import { PackageView } from "@/components/catalogue/package-view";
 import { Categories } from "@/components/home/categories";
 import { Featured } from "@/components/home/featured";
+import { Hero } from "@/components/home/hero";
 import { Testimonials } from "@/components/home/testimonials";
 import { formatPrice } from "@/lib/catalogue";
 import type { ReactNode } from "react";
@@ -53,20 +54,50 @@ function mount(content: ReactNode) {
   return render(<QueryClientProvider client={client}>{content}</QueryClientProvider>);
 }
 
-beforeEach(() => {
-  request.mockReset();
-  vi.stubGlobal("fetch", request);
+function mockReducedMotion(matches: boolean) {
   vi.stubGlobal("matchMedia", () => ({
-    matches: true,
+    matches,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
     addListener: vi.fn(),
     removeListener: vi.fn(),
   }));
-});
-afterEach(cleanup);
+}
 
-test("hero actions, manual photo controls and four steps work independently of empty data", async () => {
+beforeEach(() => {
+  request.mockReset();
+  vi.stubGlobal("fetch", request);
+  mockReducedMotion(true);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+test("hero photos rotate, wrap around and stop for reduced motion", () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  mockReducedMotion(false);
+  const { rerender } = render(<Hero />);
+  expect(screen.getByText(/Photo 1 of 3/)).toBeTruthy();
+  act(() => vi.advanceTimersByTime(4000));
+  expect(screen.getByText(/Photo 3 of 3/)).toBeTruthy();
+  act(() => vi.advanceTimersByTime(2000));
+  expect(screen.getByText(/Photo 1 of 3/)).toBeTruthy();
+  mockReducedMotion(true);
+  rerender(<Hero />);
+  act(() => vi.advanceTimersByTime(2000));
+  expect(screen.getByText(/Photo 1 of 3/)).toBeTruthy();
+});
+
+test("hero actions and four steps work independently of empty data", async () => {
   request.mockImplementation(async (url) =>
     String(url).includes("/packages") ? page([]) : body([]),
   );
@@ -80,10 +111,6 @@ test("hero actions, manual photo controls and four steps work independently of e
   expect(screen.getByRole("link", { name: "Become a Partner" }).getAttribute("href")).toBe(
     "/contact#partners",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Previous photo" }));
-  expect(screen.getByText(/Photo 3 of 3/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Next photo" }));
-  expect(screen.getByText(/Photo 1 of 3/)).toBeTruthy();
   const steps = within(screen.getByRole("region", { name: /From menu to table/ }));
   expect(steps.getAllByRole("listitem")).toHaveLength(4);
   expect(await screen.findByText(/no featured menus/)).toBeTruthy();

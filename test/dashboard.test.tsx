@@ -168,6 +168,41 @@ test("a cached role cannot redirect the user away from the current dashboard", a
   expect(mocks.replace).not.toHaveBeenCalled();
 });
 
+test("session and account refreshes hide a draft until the same account is verified", async () => {
+  const refreshed = Promise.withResolvers<Response>();
+  mocks.http
+    .mockResolvedValueOnce(Response.json({ token: "issued" }))
+    .mockResolvedValueOnce(Response.json({ data: account }))
+    .mockResolvedValueOnce(Response.json({ token: "renewed" }))
+    .mockReturnValueOnce(refreshed.promise);
+  const client = new QueryClient();
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <DashboardGuard userId={user.id} role="Customer">
+        <input aria-label="Draft" />
+      </DashboardGuard>
+    </QueryClientProvider>
+  );
+  const view = render(tree());
+  fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Unsaved changes" } });
+
+  mocks.viewer.mockReturnValue({ ...session, refetching: true });
+  view.rerender(tree());
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(mocks.http).toHaveBeenCalledTimes(2);
+  mocks.viewer.mockReturnValue(session);
+  view.rerender(tree());
+  await waitFor(() => expect(mocks.http).toHaveBeenCalledTimes(4));
+  expect(screen.queryByRole("textbox")).toBeNull();
+  refreshed.resolve(Response.json({ data: account }));
+  expect(((await screen.findByRole("textbox")) as HTMLInputElement).value).toBe("Unsaved changes");
+
+  mocks.viewer.mockReturnValue({ ...session, viewer: { ...viewer, user: { ...user, id: "two" } } });
+  view.rerender(tree());
+  expect(screen.queryByDisplayValue("Unsaved changes")).toBeNull();
+  expect(screen.getByRole("alert")).toBeTruthy();
+});
+
 test("a confirmed role change redirects without showing the old dashboard", async () => {
   mocks.http
     .mockResolvedValueOnce(Response.json({ token: "issued" }))

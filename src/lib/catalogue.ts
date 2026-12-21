@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
+import { apiUrl } from "./api-url.mjs";
 
-const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1").replace(/\/+$/, "");
 const text = z.string().trim().min(1);
 const id = z.string().regex(/^[\w-]+$/);
 const photo = z.url({ protocol: /^https$/ }).nullable();
@@ -83,7 +83,7 @@ export function formatPrice(minor: number) {
 }
 
 async function request(path: string, signal: AbortSignal) {
-  const response = await fetch(api + path, {
+  const response = await fetch(apiUrl + path, {
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
   });

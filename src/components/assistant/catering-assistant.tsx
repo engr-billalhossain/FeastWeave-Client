@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Bot, Check, ChefHat, LoaderCircle, Send, Sparkles, X } from "lucide-react";
 import { PackagePhoto } from "@/components/catalogue/package-card";
 import { Button } from "@/components/ui/button";
+import { apiUrl } from "@/lib/api-url.mjs";
 import { formatPrice } from "@/lib/catalogue";
 import { priceMinor } from "@/lib/package-search";
 import { z } from "zod";
@@ -60,8 +61,6 @@ type ChatMessage = {
   packages?: AssistantCard[];
   retry?: Request;
 };
-
-const api = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1").replace(/\/+$/, "");
 
 function packageLink(id: string) {
   return "/packages/" + id;
@@ -272,7 +271,7 @@ export function CateringAssistant({ initialOpen = false }: { initialOpen?: boole
     setTyping(true);
     try {
       pending.current = new AbortController();
-      const response = await fetch(api + "/assistant/messages", {
+      const response = await fetch(apiUrl + "/assistant/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: AbortSignal.any([AbortSignal.timeout(20_000), pending.current.signal]),

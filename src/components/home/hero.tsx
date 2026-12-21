@@ -114,9 +114,7 @@ export function Hero() {
         </Stagger>
 
         <div className="mt-auto flex items-center justify-between gap-4 pb-6 sm:pb-8">
-
           <div role="group" aria-label="Catering photography" className="flex items-center gap-2.5">
-
             <span className="sr-only" aria-live="polite" aria-atomic="true">
               Photo {index + 1} of {scenes.length}. {scenes[index]!.alt}
             </span>

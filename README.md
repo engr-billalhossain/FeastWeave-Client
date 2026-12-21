@@ -25,7 +25,7 @@ Run the companion server version with the public catalogue routes. Restart an ol
 
 Try [Register](http://localhost:3000/register) and [Login](http://localhost:3000/login) using the configured hostname. Email/password works with `dev:local`. For Google authentication, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Express and configure [the Google callback](docs/engineering/api-contracts.md#identity-and-profiles). Keep all authentication secrets on the server.
 
-For assistant recommendations, set the server-only `GEMINI_API_KEY` in FeastWeave Server. Optionally select a supported model with `GEMINI_MODEL`; the default is `gemini-2.5-flash`. Never add the Gemini key to the client `.env` or a `NEXT_PUBLIC_*` variable.
+For assistant recommendations, set `GEMINI_API_KEY` in FeastWeave Server. The default `GEMINI_MODEL` is `gemini-3.5-flash-lite`. Keep the key out of the client project and all `NEXT_PUBLIC_*` variables.
 
 Open [Dashboard](http://localhost:3000/dashboard) to enter the workspace for the current role. Next.js checks the session with Express. The browser waits for Better Auth to finish restoring the session, obtains a short-lived JWT and checks [`GET /api/v1/me`](docs/engineering/api-contracts.md#identity-and-profiles) before rendering private content. A failed network check offers a retry. The browser keeps the JWT only for that request.
 

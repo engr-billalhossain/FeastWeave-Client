@@ -225,3 +225,75 @@ test("manager retains photo order and attaches the dish separately using only me
   });
   expect(JSON.stringify(saved.mock.calls[0])).not.toContain(photo.url);
 });
+
+const offer = {
+  id: "garden",
+  version: 2,
+  name: "Garden feast",
+  description: "An outdoor lunch",
+  categoryId: "lunch",
+  imageIds: [photo.id],
+  images: [photo.url],
+  unitPriceMinor: 55000,
+  minGuests: 20,
+  menu: [{ itemId: "dish", name: "Salad", foodCategory: "Starter", description: "With herbs" }],
+  available: true,
+  visibility: "Public",
+};
+
+test("manager sees the category and saves against the original revision after a refresh", async () => {
+  mocks.account.mockReturnValue({ user, role: "Manager" });
+  const save = vi.fn();
+  mocks.http.mockImplementation(async (input, init) => {
+    if (String(input).endsWith("/categories")) return response([{ id: "lunch", name: "Lunch" }]);
+    if (init?.method === "PATCH") {
+      save(new Headers(init.headers).get("If-Match"));
+      return new Response(null, { status: 412 });
+    }
+    if (String(input).endsWith("/garden")) return response(offer);
+    return Response.json({
+      data: [offer],
+      meta: { page: 1, pageSize: 12, total: 1, totalPages: 1 },
+    });
+  });
+  const client = new QueryClient();
+  const workspace = () => (
+    <QueryClientProvider client={client}>
+      <ManagerPackages />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(workspace());
+  await screen.findByText("Lunch");
+  fireEvent.click(button("Edit"));
+  await screen.findByText("Edit package");
+  enter("name", "Garden picnic");
+  client.setQueryData(["manager", "package", user.id, offer.id], { ...offer, version: 3 });
+  rerender(workspace());
+  fireEvent.click(button("Save package"));
+  await waitFor(() => expect(save).toHaveBeenCalledWith('"2"'));
+});
+
+test("archiving the last package on page two returns the manager to page one", async () => {
+  mocks.account.mockReturnValue({ user, role: "Manager" });
+  let archived = false;
+  mocks.http.mockImplementation(async (input, init) => {
+    if (String(input).endsWith("/categories")) return response([]);
+    if (init?.method === "DELETE") {
+      archived = true;
+      return new Response(null, { status: 204 });
+    }
+    const page = Number(new URL(String(input)).searchParams.get("page"));
+    const first = { ...offer, id: "buffet", name: "Buffet" };
+    return Response.json({
+      data: page === 1 ? [first] : archived ? [] : [offer],
+      meta: { page, pageSize: 12, total: archived ? 12 : 13, totalPages: archived ? 1 : 2 },
+    });
+  });
+  mount(<ManagerPackages />);
+  fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Archive Garden feast" }));
+  fireEvent.click(button("Archive package"));
+  await screen.findByText("Buffet");
+  expect(archived).toBe(true);
+  expect(screen.queryByRole("navigation", { name: "Package pages" })).toBeNull();
+});

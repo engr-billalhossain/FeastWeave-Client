@@ -66,8 +66,7 @@ function makeBooking(overrides: Partial<CustomerBooking> = {}): CustomerBooking 
   };
 }
 
-function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>
       <CustomerBookingDetail bookingId="0123456789abcdef01234567" />
@@ -98,6 +97,23 @@ test.each([
   },
 );
 
+test("checkout reuses a key until the server reports a failed attempt", async () => {
+  api.booking = makeBooking({ bookingStatus: "Completed", canPay: true, actions: ["checkout"] });
+  api.checkout.mockRejectedValueOnce(new Error("Connection interrupted")).mockResolvedValue(null);
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Pay full amount" }));
+  await screen.findByText("Connection interrupted");
+
+  api.booking = { ...api.booking, version: 5, paymentStatus: "Failed", actions: ["retry"] };
+  fireEvent.click(screen.getByRole("button", { name: "Pay full amount" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Retry full payment" }));
+  await waitFor(() => expect(api.checkout).toHaveBeenCalledTimes(3));
+  const keys = api.checkout.mock.calls.map(([, key]) => key);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});
+
 test("only the owner's pending booking offers cancellation", async () => {
   api.booking = makeBooking();
   mount();
@@ -124,7 +140,8 @@ test("review form is limited to completed and paid bookings and submits validate
 
   api.booking = makeBooking({ bookingStatus: "Completed", paymentStatus: "Paid", actions: [] });
   cleanup();
-  mount();
+  const client = new QueryClient();
+  const detail = mount(client);
   expect(await screen.findByRole("heading", { name: "Review your experience" })).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: "5 stars" }));
   fireEvent.change(screen.getByRole("textbox", { name: /Your feedback/ }), {
@@ -142,4 +159,8 @@ test("review form is limited to completed and paid bookings and submits validate
     }),
   );
   expect(await screen.findByText("Your review has been submitted. Thank you.")).toBeTruthy();
+  detail.unmount();
+  mount(client);
+  expect(await screen.findByText(/already submitted a review/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Submit review" })).toBeNull();
 });

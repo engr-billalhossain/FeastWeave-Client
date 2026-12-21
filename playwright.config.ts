@@ -47,6 +47,7 @@ export default defineConfig({
       env: {
         NEXT_PUBLIC_API_URL: apiOrigin + "/api/v1",
         API_INTERNAL_ORIGIN: apiOrigin,
+        SITE_ORIGIN: clientOrigin,
         PLAYWRIGHT_TEST: "1",
       },
     },

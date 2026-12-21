@@ -1,7 +1,7 @@
 import { z } from "zod";
+import { apiUrl } from "./api-url.mjs";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1";
-export const healthUrl = `${apiUrl.replace(/\/+$/, "")}/health`;
+export const healthUrl = `${apiUrl}/health`;
 
 const healthResponse = z.object({ data: z.object({ status: z.literal("ok") }) });
 
