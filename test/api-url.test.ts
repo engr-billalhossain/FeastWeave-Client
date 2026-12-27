@@ -1,10 +1,16 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { apiOrigin, apiUrl, publicApiUrl } from "@/lib/api-url.mjs";
 
-test("the API base keeps its version and the auth rewrite uses an origin", () => {
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+test("the browser uses a same-origin path and Next.js resolves the Express origin", () => {
+  expect(apiUrl).toBe("/api/v1");
   expect(publicApiUrl()).toBe("http://localhost:5000/api/v1");
   expect(publicApiUrl("https://api.example/api/v1/")).toBe("https://api.example/api/v1");
-  expect(apiOrigin()).toBe(new URL(apiUrl).origin);
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example/api/v1");
+  expect(apiOrigin()).toBe("https://api.example");
   expect(apiOrigin("http://api:5000/")).toBe("http://api:5000");
 });
 

@@ -124,7 +124,7 @@ test("hero actions and four steps work independently of empty data", async () =>
 
 test("featured and ranked data link to actual results, with rates in minor units", async () => {
   request.mockImplementation(async (url) => {
-    const path = new URL(String(url)).pathname;
+    const path = new URL(String(url), window.location.origin).pathname;
     if (path.endsWith("/categories")) return body([category]);
     if (path.endsWith("/testimonials")) return body([]);
     return page([offer, { ...offer, id: "pkg-2", name: "Office lunch", unitPriceMinor: 25050 }]);
@@ -132,6 +132,10 @@ test("featured and ranked data link to actual results, with rates in minor units
   mount(<Home />);
   expect((await screen.findByRole("link", { name: "Banquet" })).getAttribute("href")).toBe(
     "/packages?categoryId=cat-1",
+  );
+  expect(request).toHaveBeenCalledWith(
+    "/api/v1/categories",
+    expect.objectContaining({ credentials: "omit" }),
   );
   const cards = await screen.findAllByRole("article");
   expect(cards).toHaveLength(2);
@@ -227,7 +231,8 @@ test("category destinations apply the selected filter and preserve an empty resu
   expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
   expect(
     request.mock.calls.some(
-      ([url]) => new URL(String(url)).searchParams.get("categoryId") === selected.id,
+      ([url]) =>
+        new URL(String(url), window.location.origin).searchParams.get("categoryId") === selected.id,
     ),
   ).toBe(true);
 });

@@ -1,9 +1,11 @@
 "use client";
 
+import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { apiUrl } from "./api-url.mjs";
 import { viewerSchema } from "./auth";
 import { authClient } from "./auth-client";
+import type { Role } from "./navigation-session";
 
 const accountSchema = viewerSchema.pick({ user: true, role: true }).extend({
   active: z.literal(true),
@@ -64,4 +66,18 @@ export async function readDashboardAccount(signal: AbortSignal) {
   if (!result.response.ok) throw new Error("Could not verify dashboard access.");
   const { data: account } = responseSchema.parse(await result.response.json());
   return { status: "authenticated", account } as const;
+}
+
+// /me can finish before the dashboard bundle loads. Reuse it for this navigation
+// without suppressing revalidation when Better Auth refreshes the session.
+const navigationWindow = 5_000;
+
+export function dashboardAccountQuery(userId: string, role: Role) {
+  return queryOptions({
+    queryKey: ["dashboard", userId, role],
+    queryFn: ({ signal }) => readDashboardAccount(signal),
+    retry: false,
+    gcTime: navigationWindow,
+    refetchOnMount: (query) => query.isStaleByTime(navigationWindow),
+  });
 }

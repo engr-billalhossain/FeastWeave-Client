@@ -9,6 +9,7 @@ export async function checkHealth(signal: AbortSignal) {
   const start = performance.now();
   const response = await fetch(healthUrl, {
     cache: "no-store",
+    credentials: "omit",
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
   });
 

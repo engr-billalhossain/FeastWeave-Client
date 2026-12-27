@@ -7,7 +7,16 @@ import { viewerSchema } from "./auth";
 export const authClient = createAuthClient({
   basePath: "/api/auth",
   plugins: [jwtClient()],
-  fetchOptions: { credentials: "include", cache: "no-store" },
+  fetchOptions: {
+    credentials: "include",
+    cache: "no-store",
+    onRequest(request) {
+      if (!/\/get-session(?:\?|$)/.test(String(request.url))) return;
+      // Better Auth passes its own signal, so preserve cancellation on session changes.
+      const limit = AbortSignal.timeout(8_000);
+      request.signal = request.signal ? AbortSignal.any([request.signal, limit]) : limit;
+    },
+  },
 });
 
 export function useViewer() {

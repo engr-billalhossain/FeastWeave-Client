@@ -31,12 +31,15 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    // Keep browser cookies on the public host. Express owns every auth route.
+    // Both browser APIs must reach the same Express instance as serverViewer.
     const origin = apiOrigin(process.env.API_INTERNAL_ORIGIN);
     if (origin === process.env.SITE_ORIGIN?.replace(/\/+$/, "")) {
-      throw new Error("Point API_INTERNAL_ORIGIN to Express to prevent an auth rewrite loop.");
+      throw new Error("Point API_INTERNAL_ORIGIN to Express to prevent an API rewrite loop.");
     }
-    return [{ source: "/api/auth/:path*", destination: origin + "/api/auth/:path*" }];
+    return [
+      { source: "/api/auth/:path*", destination: origin + "/api/auth/:path*" },
+      { source: "/api/v1/:path*", destination: origin + "/api/v1/:path*" },
+    ];
   },
   turbopack: {
     rules: {

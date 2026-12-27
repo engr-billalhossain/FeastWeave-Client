@@ -273,6 +273,7 @@ export function CateringAssistant({ initialOpen = false }: { initialOpen?: boole
       pending.current = new AbortController();
       const response = await fetch(apiUrl + "/assistant/messages", {
         method: "POST",
+        credentials: "omit",
         headers: { "Content-Type": "application/json" },
         signal: AbortSignal.any([AbortSignal.timeout(20_000), pending.current.signal]),
         body: JSON.stringify(request),

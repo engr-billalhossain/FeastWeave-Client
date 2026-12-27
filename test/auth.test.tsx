@@ -1,7 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render as renderUI, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, test, vi, expect } from "vitest";
 import { toast } from "sonner";
 import { AuthForm } from "@/components/auth/auth-form";
+import { DashboardGuard } from "@/components/auth/dashboard-guard";
 import { ForgotPasswordForm, ResetPasswordForm } from "@/components/auth/password-recovery";
 import { afterAuth, authPath, safeReturnPath } from "@/lib/auth";
 
@@ -10,15 +13,20 @@ const auth = vi.hoisted(() => ({
   login: vi.fn(),
   google: vi.fn(),
   refetch: vi.fn(),
+  token: vi.fn(),
   replace: vi.fn(),
   session: vi.fn(),
   requestReset: vi.fn(),
   reset: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: auth.replace }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: auth.replace }),
+  usePathname: () => "/dashboard/customer",
+}));
 vi.mock("@/lib/auth-client", () => ({
   useViewer: auth.session,
   authClient: {
+    token: auth.token,
     signIn: { email: auth.login, social: auth.google },
     signUp: { email: auth.signup },
     requestPasswordReset: auth.requestReset,
@@ -26,6 +34,16 @@ vi.mock("@/lib/auth-client", () => ({
   },
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+function render(ui: ReactElement) {
+  const client = new QueryClient();
+  return renderUI(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   auth.session.mockReturnValue({
@@ -40,13 +58,45 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-test("login waits for session refresh before choosing a dashboard", () => {
-  auth.session.mockReturnValue({ viewer: { role: "Admin" }, refetching: true });
+test("login waits for session refresh and the dashboard reuses the verified account", async () => {
+  const user = { id: "one", name: "Mira", email: "mira@example.test" };
+  auth.session.mockReturnValue({ viewer: { user, role: "Admin" }, refetching: true });
   const { rerender } = render(<AuthForm mode="login" />);
   expect(auth.replace).not.toHaveBeenCalled();
-  auth.session.mockReturnValue({ viewer: { role: "Customer" }, refetching: false });
+  expect(auth.token).not.toHaveBeenCalled();
+  const me = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json({ data: { user, role: "Customer", active: true, profileId: "profile" } }),
+    );
+  vi.stubGlobal("fetch", me);
+  auth.token.mockResolvedValue({ data: { token: "issued" } });
+  auth.session.mockReturnValue({ viewer: { user, role: "Customer" }, refetching: false });
   rerender(<AuthForm mode="login" />);
+  expect(auth.token).toHaveBeenCalledOnce();
   expect(auth.replace).toHaveBeenCalledWith("/dashboard/customer");
+  await waitFor(() => expect(me).toHaveBeenCalledOnce());
+  rerender(
+    <DashboardGuard userId={user.id} role="Customer">
+      Private dashboard
+    </DashboardGuard>,
+  );
+  expect(await screen.findByText("Private dashboard")).toBeTruthy();
+  expect(me).toHaveBeenCalledOnce();
+});
+
+test("an unavailable session service does not blame the user's cookies", () => {
+  auth.session.mockReturnValue({ viewer: null, pending: false, error: { status: 503 } });
+  render(<AuthForm mode="login" />);
+  expect(screen.getByRole("alert").textContent).toContain("temporarily unavailable");
+  expect(auth.replace).not.toHaveBeenCalled();
+});
+
+test("returning to a public destination skips the dashboard account request", () => {
+  auth.session.mockReturnValue({ viewer: { user: { id: "one" }, role: "Customer" } });
+  render(<AuthForm mode="login" returnTo="/packages" />);
+  expect(auth.replace).toHaveBeenCalledWith("/packages");
+  expect(auth.token).not.toHaveBeenCalled();
 });
 
 test("only local permitted destinations survive login and account switching", () => {
@@ -157,11 +207,10 @@ test("registration validates the confirmation and only sends normalized identity
   enter("confirmPassword", "a long password");
   fireEvent.click(submit);
   await waitFor(() => expect(auth.refetch).toHaveBeenCalledOnce());
-  expect(auth.signup).toHaveBeenCalledWith({
-    email: "mira@example.test",
-    name: "Mira Hasan",
-    password: "a long password",
-  });
+  expect(auth.signup).toHaveBeenCalledWith(
+    { email: "mira@example.test", name: "Mira Hasan", password: "a long password" },
+    { disableSignal: true },
+  );
   expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(
     "/login?returnTo=%2Fpackages",
   );
@@ -174,6 +223,11 @@ test("a successful login without a readable session offers a retry and never ann
   enter("password", "a long password");
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect((await screen.findByRole("alert")).textContent).toContain("cookies");
+  expect(auth.login).toHaveBeenCalledWith(
+    { email: "mira@example.test", password: "a long password", rememberMe: true },
+    { disableSignal: true },
+  );
+  expect(auth.refetch).toHaveBeenCalledOnce();
   expect(toast.success).not.toHaveBeenCalled();
   expect(auth.replace).not.toHaveBeenCalled();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sign in" }).disabled).toBe(false);

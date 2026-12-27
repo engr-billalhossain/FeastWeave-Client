@@ -85,6 +85,7 @@ export function formatPrice(minor: number) {
 async function request(path: string, signal: AbortSignal) {
   const response = await fetch(apiUrl + path, {
     cache: "no-store",
+    credentials: "omit",
     signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
   });
   if (response.status === 404 && path.startsWith("/packages/")) return null;

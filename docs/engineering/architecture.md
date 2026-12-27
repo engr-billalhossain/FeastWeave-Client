@@ -1,14 +1,14 @@
 # System architecture
 
-The implemented system has a Next.js client and a modular Express API in separate repositories. Both services can share one public origin through the Next.js auth rewrite; otherwise configure exact origins and credentialed CORS. Express owns the [business rules](../product/business-rules.md) and writes to a transaction-capable MongoDB deployment. Browser interactions, server rendering and payment reconciliation use the same pricing and access rules.
+The implemented system has a Next.js client and a modular Express API in separate repositories. Next.js forwards browser requests for `/api/auth/*` and `/api/v1/*` to the same Express origin. Express owns the [business rules](../product/business-rules.md) and writes to a transaction-capable MongoDB deployment. Browser interactions, server rendering and payment reconciliation use the same pricing and access rules.
 
 ## Components and trust boundaries
 
 ```mermaid
 flowchart LR
     Browser["Browser"] -->|Pages| Next["Next.js App Router"]
-    Browser -->|Session cookie| Auth["Better Auth on Express"]
-    Browser -->|Bearer JWT| API["Express domain API"]
+    Next -->|Auth rewrite with session cookie| Auth["Better Auth on Express"]
+    Next -->|API rewrite with JWT for protected requests| API["Express domain API"]
     Next -->|Scoped server reads| API
     Next -->|Session resolution| Auth
     Auth <--> Google["Google OAuth"]

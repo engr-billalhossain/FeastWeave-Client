@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import { PhotoPicker } from "@/components/ui/photo-picker";
 import { afterAuth, authError, authPath, loginSchema, registerSchema } from "@/lib/auth";
 import { authClient, useViewer } from "@/lib/auth-client";
 import { getCustomerProfile, updateCustomerProfile } from "@/lib/customer-dashboard";
+import { dashboardAccountQuery } from "@/lib/dashboard-account";
 import { uploadImage } from "@/lib/media";
 import { PasswordInput } from "./password-input";
 
@@ -43,12 +45,14 @@ type Values = { email: string; password: string; name?: string; confirmPassword?
 export function AuthForm({ mode, returnTo, oauthError }: Props) {
   const creating = mode === "register";
   const router = useRouter();
+  const queries = useQueryClient();
   const { viewer, pending, refetching, error: sessionError, refetch } = useViewer();
   const [busy, setBusy] = useState<"email" | "google" | "photo" | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [message, setMessage] = useState(oauthError ? authError(oauthError) : null);
   const [emailAccepted, setEmailAccepted] = useState(false);
   const role = viewer?.role;
+  const userId = viewer?.user.id;
   const locked = Boolean(busy || role || pending);
   const {
     register,
@@ -62,8 +66,13 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
   useEffect(() => {
     if (pending || refetching || !role || busy === "email" || busy === "photo") return;
     if (emailAccepted) toast.success(creating ? "Your account is ready." : "Welcome back.");
-    router.replace(afterAuth(returnTo, role));
-  }, [pending, refetching, role, busy, emailAccepted, creating, returnTo, router]);
+    const destination = afterAuth(returnTo, role);
+    if (userId && destination.startsWith("/dashboard/")) {
+      // Start /me alongside the server layout's independent cookie check.
+      void queries.prefetchQuery(dashboardAccountQuery(userId, role));
+    }
+    router.replace(destination);
+  }, [pending, refetching, role, userId, busy, emailAccepted, creating, returnTo, router, queries]);
 
   function fail(code?: string, status?: number) {
     const detail = authError(code, status);
@@ -97,9 +106,12 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
     setMessage(null);
     setEmailAccepted(false);
     try {
+      // We explicitly refresh below, after any photo update. Better Auth's
+      // automatic refresh would cancel that request and start a second one.
+      const options = { disableSignal: true };
       const { data, error } = creating
-        ? await authClient.signUp.email({ name: name!, email, password })
-        : await authClient.signIn.email({ email, password, rememberMe: true });
+        ? await authClient.signUp.email({ name: name!, email, password }, options)
+        : await authClient.signIn.email({ email, password, rememberMe: true }, options);
       if (error) return fail(error.code, error.status);
       if (creating && photo) {
         // Only upload once the new identity owns an authenticated profile.
@@ -132,9 +144,11 @@ export function AuthForm({ mode, returnTo, oauthError }: Props) {
     message ??
     (sessionError?.status === 403
       ? authError("ACCOUNT_UNAVAILABLE")
-      : unconfirmed
-        ? "We couldn’t confirm your session. Check that cookies are enabled and sign in again."
-        : null);
+      : sessionError && sessionError.status !== 401
+        ? authError("AUTH_UNAVAILABLE")
+        : unconfirmed
+          ? "We couldn’t confirm your session. Check that cookies are enabled and sign in again."
+          : null);
   return (
     <>
       <Button

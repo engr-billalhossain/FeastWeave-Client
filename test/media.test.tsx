@@ -74,7 +74,7 @@ test.each([true, false])(
       .mockResolvedValueOnce(response(profile))
       .mockResolvedValueOnce(success ? response(photo) : new Response(null, { status: 502 }))
       .mockResolvedValueOnce(response({ ...profile, version: 2 }));
-    render(<AuthForm mode="register" />);
+    mount(<AuthForm mode="register" />);
     enter("name", user.name);
     enter("email", user.email);
     enter("password", "test password");
@@ -85,11 +85,10 @@ test.each([true, false])(
     fireEvent.click(button("Create account"));
     await waitFor(() => expect(mocks.refetch).toHaveBeenCalledOnce());
     expect(mocks.signup).toHaveBeenCalledBefore(mocks.http);
-    expect(mocks.signup).toHaveBeenCalledWith({
-      name: user.name,
-      email: user.email,
-      password: "test password",
-    });
+    expect(mocks.signup).toHaveBeenCalledWith(
+      { name: user.name, email: user.email, password: "test password" },
+      { disableSignal: true },
+    );
     const [url, options] = mocks.http.mock.calls[1]!;
     expect(String(url)).toMatch(/\/media$/);
     expect(options?.headers).toEqual({ Authorization: "Bearer issued" });
@@ -282,7 +281,7 @@ test("archiving the last package on page two returns the manager to page one", a
       archived = true;
       return new Response(null, { status: 204 });
     }
-    const page = Number(new URL(String(input)).searchParams.get("page"));
+    const page = Number(new URL(String(input), window.location.origin).searchParams.get("page"));
     const first = { ...offer, id: "buffet", name: "Buffet" };
     return Response.json({
       data: page === 1 ? [first] : archived ? [] : [offer],

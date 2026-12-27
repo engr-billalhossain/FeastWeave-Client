@@ -35,7 +35,9 @@ On the [service health page](http://localhost:3000/health), **API online** confi
 
 Explore the [development component library](http://localhost:3000/dev/design-system) to try the [FeastWeave design system](docs/design/design-system.md) and copy React examples. It runs without the API and returns a 404 in production.
 
-To change the API address, set `NEXT_PUBLIC_API_URL` in `.env` at the client repository root. Include `/api/v1` in the URL. Git ignores this local file. The default is `http://localhost:5000/api/v1`. Set the server's `CLIENT_ORIGIN` to the exact browser origin if the client moves. Restart after changing configuration and rebuild the client before production use. Public variables are included in browser code. The client proxies `/api/auth/*` to the origin of `NEXT_PUBLIC_API_URL`. When the public API is behind a proxy, set the server-only `API_INTERNAL_ORIGIN` to the Express origin before building and running Next.js. Avoid pointing the rewrite back to Next.js.
+Next.js forwards both `/api/auth/*` and `/api/v1/*` to Express. Set `API_INTERNAL_ORIGIN` in the client `.env` to the Express origin, normally `http://localhost:5000`. If omitted, Next.js uses the origin of `NEXT_PUBLIC_API_URL`, which defaults to `http://localhost:5000/api/v1`. Keep the server's `CLIENT_ORIGIN` equal to the exact browser origin. Restart after changes and rebuild for production.
+
+If login and home categories both fail, open [API readiness through Next.js](http://localhost:3000/api/v1/ready). If [direct readiness](http://localhost:5000/api/v1/ready) also fails, check the **FeastWeave Server** terminal and database connection. For the database configured in the server's `.env`, run `npm run dev` in that directory and wait for `API listening`. The `dev:local` script uses a separate database.
 
 ### Photo uploads and password recovery
 

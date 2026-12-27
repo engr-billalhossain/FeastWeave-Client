@@ -83,7 +83,7 @@ function url(search = "") {
 }
 
 function calls() {
-  return request.mock.calls.map(([input]) => new URL(String(input)));
+  return request.mock.calls.map(([input]) => new URL(String(input), window.location.origin));
 }
 
 beforeEach(() => {
@@ -118,7 +118,7 @@ beforeEach(() => {
     return result;
   }) as typeof window.history.replaceState;
   request.mockImplementation(async (input) => {
-    const url = new URL(String(input));
+    const url = new URL(String(input), window.location.origin);
     if (url.pathname.endsWith("/categories")) return Response.json({ data: [category] });
     if (url.pathname.endsWith("/packages")) {
       const page = Number(url.searchParams.get("page") ?? 1);

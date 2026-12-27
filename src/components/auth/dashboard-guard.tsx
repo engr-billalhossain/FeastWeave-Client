@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { authError, authPath, safeReturnPath } from "@/lib/auth";
 import { useViewer } from "@/lib/auth-client";
-import { readDashboardAccount, type DashboardAccount } from "@/lib/dashboard-account";
+import { dashboardAccountQuery, type DashboardAccount } from "@/lib/dashboard-account";
 import { dashboardPaths, type Role } from "@/lib/navigation-session";
 
 const AccountContext = createContext<DashboardAccount | null>(null);
@@ -93,14 +93,12 @@ function AccountCheck({
   children,
 }: GuardProps & { login: string; refetching: boolean }) {
   const access = useQuery({
-    queryKey: ["dashboard", userId, role],
-    queryFn: ({ signal }) => readDashboardAccount(signal),
+    ...dashboardAccountQuery(userId, role),
     enabled: !refetching,
-    retry: false,
-    gcTime: 0,
   });
   if (access.isPaused) return <DashboardProblem />;
-  if (access.isPending) return checking;
+  if (access.isPending || (access.isFetching && access.data?.status !== "authenticated"))
+    return checking;
   if (access.isError) return <DashboardProblem />;
   if (access.data.status === "disabled") return <DashboardProblem disabled />;
   if (access.data.status === "guest") return <DashboardRedirect href={login} resetSession />;
