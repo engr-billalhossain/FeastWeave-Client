@@ -37,7 +37,12 @@ const booking = bookingResultSchema
 const ranking = z.array(z.object({ id: z.string(), name: z.string(), count }));
 const common = summary.extend({
   bookingCount: count,
-  statusCounts: z.record(booking.shape.bookingStatus, count),
+  // Older reports predate the separate payment stage. Keep all other counts required.
+  statusCounts: z.preprocess(
+    (counts) =>
+      counts && typeof counts === "object" ? { "Awaiting Payment": 0, ...counts } : counts,
+    z.record(booking.shape.bookingStatus, count),
+  ),
   monthly: z.array(
     receipts.extend({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), bookingCount: count }),
   ),

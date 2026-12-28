@@ -78,7 +78,6 @@ export function ManagerPayments() {
     queryKey: ["manager-awaiting-payment", user.id, balancePage],
     queryFn: ({ signal }) =>
       listManagerBookings({
-        view: "events",
         page: balancePage,
         pageSize: 10,
         awaitingPayment: true,
@@ -109,7 +108,7 @@ export function ManagerPayments() {
           Payment history
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Review verified receipts, refunds, and completed events with balances due.
+          Review verified receipts, refunds, and bookings with balances due.
         </p>
       </header>
 
@@ -132,7 +131,7 @@ export function ManagerPayments() {
           {
             label: "Outstanding balance",
             value: summary.data ? formatMinor(summary.data.outstandingMinor) : "—",
-            note: `${summary.data?.outstandingCount ?? "—"} completed ${summary.data?.outstandingCount === 1 ? "booking" : "bookings"}`,
+            note: `${summary.data?.outstandingCount ?? "—"} unpaid ${summary.data?.outstandingCount === 1 ? "booking" : "bookings"}`,
             icon: CreditCard,
           },
         ].map((metric) => (
@@ -178,10 +177,10 @@ export function ManagerPayments() {
         <section className="mb-5 overflow-hidden rounded-2xl border border-[#e7e9e4] bg-white">
           <div className="border-b border-[#edf0eb] px-5 py-5 sm:px-6">
             <h2 className="font-heading text-base font-semibold text-[#23372f]">
-              Completed bookings awaiting payment
+              Bookings awaiting payment
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Customer balances use the immutable booking total.
+              Each balance reflects the original booking total.
             </p>
           </div>
           <ul className="divide-y px-5 sm:px-6">
@@ -241,7 +240,7 @@ export function ManagerPayments() {
               </nav>
             )}
             <Link
-              href="/dashboard/manager/events"
+              href="/dashboard/manager/bookings"
               className="font-semibold text-forest hover:underline"
             >
               Open booking workspace
@@ -252,8 +251,8 @@ export function ManagerPayments() {
         <div className="mb-5">
           <EmptyState
             icon={CreditCard}
-            title="No completed balances due"
-            description="Completed unpaid bookings assigned to your business will appear here."
+            title="No outstanding balances"
+            description="Bookings with an unpaid balance will appear here."
           />
         </div>
       )}

@@ -55,6 +55,7 @@ import {
   getCustomerBookings,
   getCustomerPayments,
   getCustomerProfile,
+  hasOutstandingBalance,
   submitCustomerReview,
   updateCustomerProfile,
   type CustomerBooking,
@@ -149,6 +150,7 @@ function RetryPanel({ error, retry }: { error: Error | null; retry: () => void }
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     Pending: "bg-amber-50 text-amber-800 ring-amber-200",
+    "Awaiting Payment": "bg-orange-50 text-orange-800 ring-orange-200",
     Confirmed: "bg-sky-50 text-sky-800 ring-sky-200",
     Preparation: "bg-indigo-50 text-indigo-800 ring-indigo-200",
     "In Progress": "bg-violet-50 text-violet-800 ring-violet-200",
@@ -383,7 +385,10 @@ function CancelAction({
   const belongsToAccount = booking.customerId === account.profileId;
   if (
     !belongsToAccount ||
-    booking.bookingStatus !== "Pending" ||
+    !["Pending", "Awaiting Payment"].includes(booking.bookingStatus) ||
+    !["Pending", "Failed"].includes(booking.paymentStatus) ||
+    booking.activeAttemptId ||
+    booking.reconciliationRequired ||
     !booking.actions.includes("cancel")
   )
     return null;
@@ -397,7 +402,7 @@ function CancelAction({
           <DialogHeader>
             <DialogTitle>Cancel this booking?</DialogTitle>
             <DialogDescription>
-              This pending request will be cancelled. This action cannot be undone.
+              This will cancel your booking. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -423,8 +428,7 @@ function PaymentAction({ booking }: { booking: CustomerBooking }) {
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const mutation = useMutation({
     mutationFn: () => {
-      if (!canCustomerPay(booking))
-        throw new Error("Payment is available only for completed, eligible bookings.");
+      if (!canCustomerPay(booking)) throw new Error("Payment is unavailable for this booking.");
       return createCustomerCheckout(booking.id, idempotencyKey);
     },
     onSuccess: (url) => {
@@ -474,16 +478,18 @@ function PaymentAction({ booking }: { booking: CustomerBooking }) {
 function Timeline({ booking }: { booking: CustomerBooking }) {
   const entries = booking.progress ?? booking.history ?? [];
   const terminal = booking.bookingStatus === "Cancelled" || booking.bookingStatus === "Rejected";
-  const stages = terminal
-    ? ["Pending", booking.bookingStatus]
-    : ["Pending", "Confirmed", "Preparation", "In Progress", "Completed"];
-  const currentIndex = stages.indexOf(booking.bookingStatus);
-  const completedThrough =
-    currentIndex >= 0
-      ? currentIndex
-      : booking.bookingStatus === "Completed"
-        ? stages.length - 1
-        : 0;
+  const paymentStage =
+    booking.bookingStatus === "Pending" ||
+    booking.bookingStatus === "Awaiting Payment" ||
+    entries.some((entry) => (entry.to ?? entry.status) === "Awaiting Payment");
+  const stages = [
+    "Pending",
+    ...(paymentStage ? ["Awaiting Payment"] : []),
+    ...(terminal
+      ? [booking.bookingStatus]
+      : ["Confirmed", "Preparation", "In Progress", "Completed"]),
+  ];
+  const completedThrough = stages.indexOf(booking.bookingStatus);
   const reduced = usePrefersReducedMotion();
   return (
     <Panel>
@@ -577,7 +583,9 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
       attemptPage,
       booking?.version,
     ],
-    enabled: Boolean(owned && booking.bookingStatus === "Completed"),
+    enabled: Boolean(
+      owned && (hasOutstandingBalance(booking) || booking.paymentStatus !== "Pending"),
+    ),
     queryFn: ({ signal }) =>
       getCustomerPayments({ bookingId, page: attemptPage, pageSize: 10, signal }),
     retry: false,
@@ -591,6 +599,7 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
   const cancel = () => {
     void queries.invalidateQueries({ queryKey: ["customer-booking", bookingId] });
     void queries.invalidateQueries({ queryKey: ["customer-bookings"] });
+    void queries.invalidateQueries({ queryKey: ["customer-awaiting-payment", account.user.id] });
     void queries.invalidateQueries({ queryKey: ["notifications", account.user.id] });
     void queries.invalidateQueries({ queryKey: ["analytics", account.user.id] });
   };
@@ -619,8 +628,7 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
     );
   }
   const closed = booking.bookingStatus === "Rejected" || booking.bookingStatus === "Cancelled";
-  const outstanding =
-    booking.bookingStatus === "Completed" && ["Pending", "Failed"].includes(booking.paymentStatus);
+  const outstanding = hasOutstandingBalance(booking);
   const event = booking.event;
   const date = event?.eventDate ?? booking.eventDate;
   const guestCount = event?.guestCount ?? booking.guestCount;
@@ -769,9 +777,12 @@ export function CustomerBookingDetail({ bookingId }: { bookingId: string }) {
                   <Link href={`${root}/payments`}>Payment history</Link>
                 </Button>
               </div>
-              {!closed && booking.bookingStatus !== "Completed" && (
+              {(booking.bookingStatus === "Pending" ||
+                booking.bookingStatus === "Awaiting Payment") && (
                 <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                  Payment becomes available after your event is completed.
+                  {booking.bookingStatus === "Pending"
+                    ? "You can pay once the catering partner accepts your request."
+                    : "Your booking will be confirmed once payment is verified."}
                 </p>
               )}
             </div>
@@ -971,7 +982,7 @@ export function CustomerPayments() {
       <PageHeading
         eyebrow="Customer workspace"
         title="Payment history"
-        description="Review your payment attempts and completed bookings awaiting payment."
+        description="Review your payment attempts and bookings awaiting payment."
       />
       {summary.isError ? (
         <RetryPanel error={summary.error} retry={() => void summary.refetch()} />
@@ -990,7 +1001,7 @@ export function CustomerPayments() {
             value={summary.data.outstandingMinor}
             note={
               summary.data.outstandingCount +
-              (summary.data.outstandingCount === 1 ? " completed booking" : " completed bookings")
+              (summary.data.outstandingCount === 1 ? " unpaid booking" : " unpaid bookings")
             }
             icon={CreditCard}
           />
@@ -1003,7 +1014,7 @@ export function CustomerPayments() {
           <Panel className="mb-5">
             <SectionTitle
               title="Outstanding balances"
-              description="Payment is available after completed service."
+              description="Each balance reflects the original booking total."
             />
             <ul className="divide-y px-5 sm:px-6">
               {outstanding.data?.data.map((booking) => (

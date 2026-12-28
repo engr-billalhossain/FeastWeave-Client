@@ -60,7 +60,14 @@ import {
 import { usePrefersReducedMotion } from "@/components/ui/motion";
 
 const pageSize = 10;
-const requestFilters = ["All requests", "Pending", "Confirmed", "Rejected", "Cancelled"] as const;
+const requestFilters = [
+  "All requests",
+  "Pending",
+  "Awaiting Payment",
+  "Confirmed",
+  "Rejected",
+  "Cancelled",
+] as const;
 const eventFilters = [
   "All events",
   "Confirmed",
@@ -89,6 +96,7 @@ function errorMessage(error: Error | null | undefined) {
 function StatusPill({ status }: { status: string }) {
   const tone: Record<string, string> = {
     Pending: "bg-amber-50 text-amber-800 ring-amber-200",
+    "Awaiting Payment": "bg-orange-50 text-orange-800 ring-orange-200",
     Confirmed: "bg-sky-50 text-sky-800 ring-sky-200",
     Preparation: "bg-indigo-50 text-indigo-800 ring-indigo-200",
     "In Progress": "bg-violet-50 text-violet-800 ring-violet-200",
@@ -164,9 +172,21 @@ function eventType(booking: ManagerBooking) {
 }
 
 function Timeline({ booking, compact = false }: { booking: ManagerBooking; compact?: boolean }) {
-  const stages = ["Confirmed", "Preparation", "In Progress", "Completed"];
-  const index = stages.indexOf(booking.bookingStatus);
   const entries = booking.progress ?? booking.history ?? [];
+  const service = ["Confirmed", "Preparation", "In Progress", "Completed"];
+  const closed = booking.bookingStatus === "Cancelled" || booking.bookingStatus === "Rejected";
+  const paymentStage =
+    booking.bookingStatus === "Pending" ||
+    booking.bookingStatus === "Awaiting Payment" ||
+    entries.some((entry) => (entry.to ?? entry.status) === "Awaiting Payment");
+  const stages = compact
+    ? service
+    : [
+        "Pending",
+        ...(paymentStage ? ["Awaiting Payment"] : []),
+        ...(closed ? [booking.bookingStatus] : service),
+      ];
+  const index = stages.indexOf(booking.bookingStatus);
   const reduced = usePrefersReducedMotion();
   return (
     <ol
@@ -366,16 +386,17 @@ function BookingDetails({ booking }: { booking: ManagerBooking }) {
             <p className="text-xs font-semibold text-muted-foreground">Payment eligibility</p>
             <p className="mt-1 text-sm font-semibold text-[#34473c]">
               {isPaymentEligible(booking)
-                ? "Eligible to pay"
-                : booking.bookingStatus === "Completed"
-                  ? "Not currently eligible"
-                  : "After completion"}
+                ? "Customer can pay now"
+                : booking.bookingStatus === "Pending"
+                  ? "After acceptance"
+                  : "No payment available"}
             </p>
           </div>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-          The booking total is frozen at the original request. Event progress never changes the
-          payment status.
+          {booking.bookingStatus === "Awaiting Payment"
+            ? "The booking will be confirmed once payment is verified."
+            : "The original booking total stays fixed as the event progresses."}
         </p>
       </section>
     </div>
@@ -538,7 +559,11 @@ function ManagerBookingWorkspace({
     mutationFn: ({ booking, decision }: { booking: ManagerBooking; decision: Decision }) =>
       decideManagerBooking(booking, decision),
     onSuccess: async (booking, variables) => {
-      toast.success(variables.decision === "accept" ? "Request accepted." : "Request rejected.");
+      toast.success(
+        variables.decision === "accept"
+          ? "Request accepted. Awaiting customer payment."
+          : "Request rejected.",
+      );
       setConfirm(null);
       setSelectedId(null);
       await Promise.all([
@@ -547,6 +572,7 @@ function ManagerBookingWorkspace({
         queries.invalidateQueries({ queryKey: ["notifications", account.user.id] }),
         queries.invalidateQueries({ queryKey: ["analytics", account.user.id] }),
         queries.invalidateQueries({ queryKey: ["manager-awaiting-payment", account.user.id] }),
+        queries.invalidateQueries({ queryKey: ["manager-payment-summary", account.user.id] }),
       ]);
     },
     onError: (error: Error) => {
@@ -568,6 +594,7 @@ function ManagerBookingWorkspace({
         queries.invalidateQueries({ queryKey: ["notifications", account.user.id] }),
         queries.invalidateQueries({ queryKey: ["analytics", account.user.id] }),
         queries.invalidateQueries({ queryKey: ["manager-awaiting-payment", account.user.id] }),
+        queries.invalidateQueries({ queryKey: ["manager-payment-summary", account.user.id] }),
       ]);
     },
     onError: (error: Error) => {
@@ -613,7 +640,7 @@ function ManagerBookingWorkspace({
           view === "calendar"
             ? "Upcoming confirmed bookings by event date in Dhaka."
             : view === "requests"
-              ? "Review customer requests, confirm availability, and preserve the original quoted terms."
+              ? "Review requests and track accepted bookings until payment is verified."
               : "Track confirmed events through preparation, service, and completion."
         }
       />
@@ -723,7 +750,7 @@ function ManagerBookingWorkspace({
                   ? "Change your search or status filter to see more results."
                   : view === "requests"
                     ? "New customer requests assigned to your business will appear here."
-                    : "Accepted requests will appear here as scheduled events."
+                    : "Accepted bookings appear here once payment is verified."
               }
             />
           </div>
@@ -964,10 +991,10 @@ function ManagerBookingWorkspace({
             </DialogTitle>
             <DialogDescription>
               {confirm?.decision === "accept"
-                ? "The customer will be notified that you confirmed availability. Their original price and menu remain fixed."
+                ? "The customer can pay once you accept. The booking is confirmed after payment is verified. The original price and menu stay fixed."
                 : confirm?.decision === "reject"
                   ? "This request will be closed and the customer will be notified. This decision cannot be undone."
-                  : "This moves the event forward by exactly one stage. Payment eligibility is available after completion; the payment status will not be changed."}
+                  : "The event will move forward one stage. The payment status will stay the same."}
             </DialogDescription>
           </DialogHeader>
           {confirm && (decisionMutation.isError || progressMutation.isError) && (

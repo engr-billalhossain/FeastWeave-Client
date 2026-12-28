@@ -28,13 +28,14 @@ import { Counter } from "./metric-card";
 
 const colors = {
   Pending: "#cd8b2b",
+  "Awaiting Payment": "#b46236",
   Confirmed: "#416e9d",
   Preparation: "#8065a2",
   "In Progress": "#297e86",
   Completed: "#24634b",
   Rejected: "#ac4a40",
   Cancelled: "#79857f",
-};
+} satisfies Record<keyof Overview["statusCounts"], string>;
 const green = colors.Completed;
 const amber = colors.Pending;
 const axis = { tickLine: false, axisLine: false, tick: { fill: "#55655e", fontSize: 12 } };
@@ -360,7 +361,7 @@ function PopularPackages({ rows }: { rows: Ranking }) {
       <div>
         <h2 className={heading}>Popular packages</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Top five by accepted bookings, from confirmation through completion.
+          Top five by accepted bookings, including those awaiting payment.
         </p>
       </div>
       {rows.length ? (

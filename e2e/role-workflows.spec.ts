@@ -93,17 +93,23 @@ test("a customer saves and removes a menu, requests an event, then a manager acc
     await manager.goto("/dashboard/manager/bookings/" + booking.id);
     await button(manager, "Accept request").click();
     await button(manager, "Confirm acceptance").click();
-    await expect(manager.getByText("Request accepted.").first()).toBeVisible();
+    await expect(
+      manager.getByText("Request accepted. Awaiting customer payment.").first(),
+    ).toBeVisible();
+    const request = manager.getByRole("row").filter({ hasText: booking.reference });
+    await expect(request.getByRole("cell", { name: "Awaiting Payment" })).toBeVisible();
     await manager.goto("/dashboard/manager/calendar");
     await manager.getByLabel("Event month").fill(day.slice(0, 7));
-    await expect(manager.getByRole("button", { name: /Wedding feast/ })).toBeVisible();
+    await manager.getByLabel("Search confirmed events").fill(booking.reference);
+    await expect(manager.getByText("No matching bookings")).toBeVisible();
     await fits(manager, 768);
   } finally {
     await manager.close();
   }
   await page.reload();
-  await expect(page.getByText("Confirmed", { exact: true }).first()).toBeVisible();
-  await expect(button(page, "Cancel booking")).toHaveCount(0);
+  await expect(page.getByLabel("Status: Awaiting Payment")).toBeVisible();
+  await expect(button(page, "Pay full amount")).toBeVisible();
+  await expect(button(page, "Cancel booking")).toBeVisible();
   await expect(button(page, "Print or save as PDF")).toBeVisible();
   await page.emulateMedia({ media: "print" });
   await expect(page.getByRole("banner")).toBeHidden();

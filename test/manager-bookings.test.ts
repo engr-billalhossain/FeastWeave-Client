@@ -53,12 +53,32 @@ test("manager booking reads use the assigned-workspace view and filters", async 
   );
 });
 
+test("outstanding balances include all payable stages across requests and events", async () => {
+  const due = [booking("Awaiting Payment"), booking("Confirmed"), booking("Completed")];
+  request.mockResolvedValueOnce({
+    status: "response",
+    response: Response.json({
+      data: due,
+      meta: { page: 1, pageSize: 10, total: 3, totalPages: 1 },
+    }),
+  });
+  const result = await listManagerBookings({ awaitingPayment: true });
+  expect(result.data).toEqual(due);
+  expect(request).toHaveBeenCalledWith("/bookings?page=1&pageSize=10&awaitingPayment=true", {
+    signal: undefined,
+  });
+});
+
 test("manager decisions carry the current version and only the decision", async () => {
   request.mockResolvedValue({
     status: "response",
-    response: Response.json({ data: { ...booking("Confirmed"), version: 4 } }),
+    response: Response.json({ data: { ...booking("Awaiting Payment"), version: 4, canPay: true } }),
   });
-  await decideManagerBooking(booking(), "accept");
+  const accepted = await decideManagerBooking(booking(), "accept");
+  expect(accepted.bookingStatus).toBe("Awaiting Payment");
+  expect(isPaymentEligible(accepted)).toBe(true);
+  expect(isPaymentEligible({ ...accepted, canPay: false })).toBe(false);
+  expect(isPaymentEligible({ ...booking("Confirmed"), canPay: true })).toBe(true);
   expect(request).toHaveBeenCalledWith("/bookings/booking-one/decision", {
     method: "POST",
     version: 3,
@@ -68,6 +88,10 @@ test("manager decisions carry the current version and only the decision", async 
 
 test("client refuses out-of-order transitions and completion preserves payment status", async () => {
   await expect(advanceManagerBooking(booking())).rejects.toThrow("cannot move");
+  await expect(advanceManagerBooking(booking("Awaiting Payment"))).rejects.toThrow("cannot move");
+  await expect(decideManagerBooking(booking("Awaiting Payment"), "accept")).rejects.toThrow(
+    "Only pending",
+  );
   expect(request).not.toHaveBeenCalled();
 
   const completed = {

@@ -38,6 +38,7 @@ const t25: Overview = {
   outstandingMinor: "2200000",
   statusCounts: {
     Pending: 1,
+    "Awaiting Payment": 0,
     Confirmed: 1,
     Preparation: 0,
     "In Progress": 0,
@@ -146,6 +147,9 @@ test(
       "BDT 22,000",
     );
     const statuses = screen.getByRole("table", { name: "Bookings by status" });
+    expect(within(statuses).getByText("Awaiting Payment").closest("tr")?.textContent).toBe(
+      "Awaiting Payment0",
+    );
     expect(within(statuses).getByText("Completed").closest("tr")?.textContent).toBe("Completed4");
     expect(within(statuses).getByText("Cancelled").closest("tr")?.textContent).toBe("Cancelled0");
     expect(screen.getByRole("table", { name: "Bookings by manager" }).textContent).toContain(
@@ -174,6 +178,26 @@ test(
   },
 );
 
+test("overview supports bookings awaiting payment and reports from before that stage", async () => {
+  api.request
+    .mockResolvedValueOnce(
+      response({
+        ...t25,
+        statusCounts: { ...t25.statusCounts, Pending: 0, "Awaiting Payment": 1 },
+        recent: [{ ...t25.recent[0], bookingStatus: "Awaiting Payment" }],
+      }),
+    )
+    .mockResolvedValueOnce(
+      response({ ...t25, statusCounts: { ...t25.statusCounts, "Awaiting Payment": undefined } }),
+    );
+  const signal = new AbortController().signal;
+  const current = await getOverview(admin, allTime, signal);
+  expect(current.statusCounts["Awaiting Payment"]).toBe(1);
+  expect(current.recent[0]?.bookingStatus).toBe("Awaiting Payment");
+  const legacy = await getOverview(admin, allTime, signal);
+  expect(legacy.statusCounts).toEqual(t25.statusCounts);
+});
+
 test("custom dates are validated, empty ranges can be reset, and only applied dates reach the API", async () => {
   api.request
     .mockResolvedValueOnce(response(t25))
@@ -186,6 +210,7 @@ test("custom dates are validated, empty ranges can be reset, and only applied da
         recent: [],
         statusCounts: {
           Pending: 0,
+          "Awaiting Payment": 0,
           Confirmed: 0,
           Preparation: 0,
           "In Progress": 0,
@@ -258,11 +283,59 @@ test("customer reports recover after failure and expose only personal data and d
   expect(screen.queryByText("Bookings by manager")).toBeNull();
 });
 
+test("a customer without bookings sees current menus separately from their own totals", async () => {
+  api.account.mockReturnValue({ ...admin, role: "Customer" });
+  api.request.mockResolvedValueOnce(
+    response({
+      ...t25,
+      scope: "Customer",
+      nextEvent: null,
+      bookingCount: 0,
+      statusCounts: Object.fromEntries(Object.keys(t25.statusCounts).map((key) => [key, 0])),
+      outstandingCount: 0,
+      successfulCount: 0,
+      grossReceivedMinor: "0",
+      refundedMinor: "0",
+      netMinor: "0",
+      outstandingMinor: "0",
+      monthly: [],
+      recent: [],
+    }),
+  );
+  const offers = Array.from({ length: 4 }, (_, index) => ({
+    id: "menu-" + index,
+    name: "Lunch " + index,
+    summary: "Rice and vegetables",
+    category: { id: "lunch", name: "Lunch" },
+    cover: null,
+    minGuests: 10,
+    unitPriceMinor: 50000,
+    currency: "BDT",
+  }));
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      data: offers,
+      meta: { page: 1, pageSize: 12, total: 4, totalPages: 1 },
+    }),
+  );
+  mount(<AnalyticsDashboard />);
+  const link = await screen.findByRole("link", { name: "View all 4 packages" });
+  expect(link.getAttribute("href")).toBe("/dashboard/customer/packages");
+  const preview = screen.getByRole("region", { name: "Plan your first event" });
+  expect(within(preview).getAllByRole("article")).toHaveLength(3);
+  expect(within(preview).getByText("Lunch 0")).toBeTruthy();
+  expect(screen.getByRole("article", { name: "Total bookings" }).textContent).toContain("0");
+  expect(screen.queryByText("Recent bookings")).toBeNull();
+});
+
 test("manager sees package rankings without platform counts or manager breakdown", async () => {
   api.account.mockReturnValue({ ...admin, role: "Manager" });
   api.request.mockResolvedValueOnce(response({ ...t25, scope: "Manager" }));
   mount(<AnalyticsDashboard />);
   await screen.findByText("Popular packages");
+  expect(screen.getByRole("link", { name: "Explore packages" }).getAttribute("href")).toBe(
+    "/packages",
+  );
   expect(screen.queryByText("Bookings by manager")).toBeNull();
   expect(screen.queryByText("Platform today")).toBeNull();
 });

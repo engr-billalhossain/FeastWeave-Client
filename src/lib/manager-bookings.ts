@@ -156,7 +156,7 @@ async function responseFor(path: string, options: Parameters<typeof dashboardReq
 }
 
 function bookingsPath(options: {
-  view: "requests" | "events" | "calendar";
+  view?: "requests" | "events" | "calendar";
   month?: string;
   page: number;
   pageSize: number;
@@ -165,7 +165,7 @@ function bookingsPath(options: {
   awaitingPayment?: boolean;
 }) {
   const params = new URLSearchParams({
-    view: options.view,
+    ...(options.view && { view: options.view }),
     page: String(options.page),
     pageSize: String(options.pageSize),
   });
@@ -183,7 +183,7 @@ function bookingsPath(options: {
 }
 
 export async function listManagerBookings(options: {
-  view: "requests" | "events" | "calendar";
+  view?: "requests" | "events" | "calendar";
   month?: string;
   page?: number;
   pageSize?: number;
@@ -252,7 +252,7 @@ export async function decideManagerBooking(
     body: { decision },
   });
   const updated = z.object({ data: managerBookingSchema }).parse(await response.json()).data;
-  const expectedStatus = decision === "accept" ? "Confirmed" : "Rejected";
+  const expectedStatus = decision === "accept" ? "Awaiting Payment" : "Rejected";
   if (
     updated.bookingStatus !== expectedStatus ||
     updated.paymentStatus !== booking.paymentStatus ||
@@ -297,5 +297,7 @@ export function managerNextStatus(status: string) {
 }
 
 export function isPaymentEligible(booking: Pick<ManagerBooking, "bookingStatus" | "canPay">) {
-  return booking.bookingStatus === "Completed" && booking.canPay;
+  return (
+    booking.canPay && ["Awaiting Payment", "Confirmed", "Completed"].includes(booking.bookingStatus)
+  );
 }

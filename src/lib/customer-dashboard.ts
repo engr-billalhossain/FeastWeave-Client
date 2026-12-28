@@ -258,8 +258,21 @@ export async function createCustomerCheckout(bookingId: string, idempotencyKey: 
   return url.href;
 }
 
-export function canCustomerPay(booking: Pick<CustomerBooking, "bookingStatus" | "canPay">) {
-  return booking.bookingStatus === "Completed" && booking.canPay;
+export function hasOutstandingBalance(booking: CustomerBooking) {
+  return (
+    ["Awaiting Payment", "Confirmed", "Completed"].includes(booking.bookingStatus) &&
+    ["Pending", "Failed"].includes(booking.paymentStatus)
+  );
+}
+
+export function canCustomerPay(booking: CustomerBooking) {
+  return (
+    hasOutstandingBalance(booking) &&
+    booking.canPay &&
+    !booking.activeAttemptId &&
+    !booking.reconciliationRequired &&
+    booking.actions.includes(booking.paymentStatus === "Failed" ? "retry" : "checkout")
+  );
 }
 
 export type BookingActionResult = BookingResult;

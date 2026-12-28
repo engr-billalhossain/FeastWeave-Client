@@ -117,6 +117,7 @@ export function estimateTotal(
 
 const statuses = [
   "Pending",
+  "Awaiting Payment",
   "Confirmed",
   "Preparation",
   "In Progress",

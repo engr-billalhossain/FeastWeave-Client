@@ -74,7 +74,7 @@ export function Catalogue({ basePath = "/packages" }: { basePath?: string } = {}
           description="This link contains an invalid filter or page. Start again with all packages."
         >
           <Button asChild className="rounded-full">
-            <Link href="/packages">Clear filters</Link>
+            <Link href={basePath}>Clear filters</Link>
           </Button>
         </EmptyState>
       </div>

@@ -23,11 +23,20 @@ export function DashboardWelcome({ detailed = false }: { detailed?: boolean }) {
           {detailed ? "Platform analytics" : `Welcome, ${user.name}`}
         </h1>
       </div>
-      <Button asChild variant="outline" className="rounded-xl">
-        <Link href={action.href}>
-          {action.label} <ArrowUpRight aria-hidden="true" />
-        </Link>
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {role === "Manager" && (
+          <Button asChild variant="ghost" className="rounded-xl">
+            <Link href="/packages">
+              Explore packages <ArrowUpRight aria-hidden="true" />
+            </Link>
+          </Button>
+        )}
+        <Button asChild variant="outline" className="rounded-xl">
+          <Link href={action.href}>
+            {action.label} <ArrowUpRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </div>
     </header>
   );
 }

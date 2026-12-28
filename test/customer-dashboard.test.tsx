@@ -76,11 +76,15 @@ function mount(client = new QueryClient({ defaultOptions: { queries: { retry: fa
 
 test.each([
   ["Pending", true, false],
-  ["Confirmed", true, false],
+  ["Awaiting Payment", false, false],
+  ["Awaiting Payment", true, true],
+  ["Confirmed", true, true],
+  ["Confirmed", false, false],
+  ["Preparation", true, false],
   ["Completed", false, false],
   ["Completed", true, true],
 ] as const)(
-  "payment CTA requires completed and eligible booking (%s, canPay=%s)",
+  "payment CTA requires an eligible booking and server permission (%s, canPay=%s)",
   async (status, canPay, visible) => {
     api.booking = makeBooking({
       bookingStatus: status,
@@ -97,8 +101,49 @@ test.each([
   },
 );
 
+test("accepted requests show the balance, payment stage, and allowed actions", async () => {
+  api.booking = makeBooking({
+    bookingStatus: "Awaiting Payment",
+    canPay: true,
+    actions: ["cancel", "checkout", "retry"],
+  });
+  mount();
+  expect(await screen.findByText("Total due")).toBeTruthy();
+  expect(screen.getByText("Current status").closest("li")?.textContent).toContain(
+    "Awaiting Payment",
+  );
+  expect(screen.getByRole("button", { name: "Pay full amount" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Cancel booking" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Review your experience" })).toBeNull();
+});
+
+test.each([
+  { activeAttemptId: "attempt-1" },
+  { reconciliationRequired: true },
+  { actions: [] },
+  { paymentStatus: "Paid" },
+] satisfies Partial<CustomerBooking>[])(
+  "an unavailable payment or action blocks checkout and cancellation (%o)",
+  async (changes) => {
+    api.booking = makeBooking({
+      bookingStatus: "Awaiting Payment",
+      canPay: true,
+      actions: ["cancel", "checkout"],
+      ...changes,
+    });
+    mount();
+    await screen.findByText("Garden feast");
+    expect(screen.queryByRole("button", { name: "Pay full amount" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
+  },
+);
+
 test("checkout reuses a key until the server reports a failed attempt", async () => {
-  api.booking = makeBooking({ bookingStatus: "Completed", canPay: true, actions: ["checkout"] });
+  api.booking = makeBooking({
+    bookingStatus: "Awaiting Payment",
+    canPay: true,
+    actions: ["checkout"],
+  });
   api.checkout.mockRejectedValueOnce(new Error("Connection interrupted")).mockResolvedValue(null);
   mount();
   fireEvent.click(await screen.findByRole("button", { name: "Pay full amount" }));
@@ -114,16 +159,19 @@ test("checkout reuses a key until the server reports a failed attempt", async ()
   expect(keys[2]).not.toBe(keys[0]);
 });
 
-test("only the owner's pending booking offers cancellation", async () => {
-  api.booking = makeBooking();
-  mount();
-  expect(await screen.findByRole("button", { name: "Cancel booking" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
-  expect(await screen.findByText("Cancel this booking?")).toBeTruthy();
-  api.cancel.mockResolvedValue({});
-  fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
-  await waitFor(() => expect(api.cancel).toHaveBeenCalledWith("0123456789abcdef01234567", 3));
-});
+test.each(["Pending", "Awaiting Payment"] as const)(
+  "the owner can cancel a %s booking with permission",
+  async (bookingStatus) => {
+    api.booking = makeBooking({ bookingStatus });
+    mount();
+    expect(await screen.findByRole("button", { name: "Cancel booking" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+    expect(await screen.findByText("Cancel this booking?")).toBeTruthy();
+    api.cancel.mockResolvedValue({});
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
+    await waitFor(() => expect(api.cancel).toHaveBeenCalledWith("0123456789abcdef01234567", 3));
+  },
+);
 
 test("a pending booking returned with a different owner has no cancellation control", async () => {
   api.booking = makeBooking({ customerId: "another-customer" });

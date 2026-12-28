@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useDashboardAccount } from "@/components/auth/dashboard-guard";
 import { DashboardWelcome } from "@/components/auth/dashboard-welcome";
+import { PackageGrid, PackageSkeletons } from "@/components/catalogue/package-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -36,6 +37,7 @@ import {
   type Overview,
   type Period,
 } from "@/lib/analytics";
+import { packageQuery } from "@/lib/catalogue";
 import { dashboardPaths } from "@/lib/navigation-session";
 import { Counter, MetricCard } from "./metric-card";
 
@@ -191,8 +193,8 @@ function Summary({ report }: { report: Overview }) {
           icon={ReceiptText}
           note={
             <>
-              <Counter value={outstandingCount} /> completed{" "}
-              {outstandingCount === 1 ? "booking" : "bookings"} unpaid
+              <Counter value={outstandingCount} /> unpaid{" "}
+              {outstandingCount === 1 ? "booking" : "bookings"}
             </>
           }
         />
@@ -239,6 +241,36 @@ function Summary({ report }: { report: Overview }) {
   );
 }
 
+function FirstBooking() {
+  // Reuse the first page of Explore packages without mixing offers into personal totals.
+  const packages = useQuery(packageQuery({ page: 1, pageSize: 12 }));
+  const offers = packages.data?.data.slice(0, 3) ?? [];
+  const total = packages.data?.meta.total ?? 0;
+  return (
+    <section aria-label="Plan your first event" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-lg font-bold text-primary">Plan your first event</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            <span>No activity in this period</span>. Your bookings and payments will appear here.
+          </p>
+        </div>
+        <Button asChild variant="link">
+          <Link href={dashboardPaths.Customer + "/packages"}>
+            {total > 1 ? "View all " + total + " packages" : "Explore packages"}
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
+      </div>
+      {packages.isPending ? (
+        <PackageSkeletons />
+      ) : offers.length > 0 ? (
+        <PackageGrid offers={offers} />
+      ) : null}
+    </section>
+  );
+}
+
 function RecentBookings({ report }: { report: Overview }) {
   const href = dashboardPaths[report.scope] + "/bookings";
   return (
@@ -277,7 +309,7 @@ function RecentBookings({ report }: { report: Overview }) {
                 variant={
                   row.bookingStatus === "Completed"
                     ? "success"
-                    : row.bookingStatus === "Pending"
+                    : row.bookingStatus === "Pending" || row.bookingStatus === "Awaiting Payment"
                       ? "waiting"
                       : "neutral"
                 }
@@ -337,6 +369,8 @@ export function AnalyticsDashboard({ detailed = false }: { detailed?: boolean })
               <Charts report={report} detailed={detailed} />
               {report.recent.length > 0 && <RecentBookings report={report} />}
             </>
+          ) : report.scope === "Customer" && !period.dateFrom && !period.dateTo ? (
+            <FirstBooking />
           ) : (
             <Card>
               <EmptyState
@@ -346,10 +380,6 @@ export function AnalyticsDashboard({ detailed = false }: { detailed?: boolean })
               >
                 {period.dateFrom || period.dateTo ? (
                   <Button onClick={() => setPeriod(allTime)}>Show all dates</Button>
-                ) : account.role === "Customer" ? (
-                  <Button asChild>
-                    <Link href={dashboardPaths.Customer + "/packages"}>Explore packages</Link>
-                  </Button>
                 ) : account.role === "Manager" ? (
                   <Button asChild>
                     <Link href={dashboardPaths.Manager + "/packages"}>Manage packages</Link>

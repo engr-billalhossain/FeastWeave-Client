@@ -72,45 +72,51 @@ test("a gateway success landing remains pending until the server confirms the tr
   expect(screen.queryByRole("heading", { name: "Payment verified" })).toBeNull();
 });
 
-test("manager history shows immutable outstanding booking balances", async () => {
-  api.summary.mockResolvedValue({
-    grossReceivedMinor: "250000",
-    refundedMinor: "250000",
-    successfulCount: 1,
-    outstandingMinor: "500000",
-    outstandingCount: 1,
-  });
-  api.payments.mockResolvedValue({
-    data: [],
-    meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 },
-  });
-  api.awaiting.mockResolvedValue({
-    data: [
-      {
-        id: "booking-1",
-        reference: "FW-1001",
-        bookingStatus: "Completed",
-        paymentStatus: "Pending",
-        eventDate: "2027-04-18",
-        guestCount: 10,
-        venue: "Dhaka Hall",
-        canPay: false,
-        actions: [],
-        customerName: "Ava Guest",
-        snapshot: {
-          name: "Garden feast",
-          packageVersion: 1,
-          currency: "BDT",
-          unitPriceMinor: 50000,
-          totalMinor: 500000,
+test.each(["Awaiting Payment", "Confirmed", "Completed"])(
+  "manager history shows the original balance for %s bookings",
+  async (bookingStatus) => {
+    api.summary.mockResolvedValue({
+      grossReceivedMinor: "250000",
+      refundedMinor: "250000",
+      successfulCount: 1,
+      outstandingMinor: "500000",
+      outstandingCount: 1,
+    });
+    api.payments.mockResolvedValue({
+      data: [],
+      meta: { page: 1, pageSize: 10, total: 0, totalPages: 0 },
+    });
+    api.awaiting.mockResolvedValue({
+      data: [
+        {
+          id: "booking-1",
+          reference: "FW-1001",
+          bookingStatus,
+          paymentStatus: "Pending",
+          eventDate: "2027-04-18",
+          guestCount: 10,
+          venue: "Dhaka Hall",
+          canPay: false,
+          actions: [],
+          customerName: "Ava Guest",
+          snapshot: {
+            name: "Garden feast",
+            packageVersion: 1,
+            currency: "BDT",
+            unitPriceMinor: 50000,
+            totalMinor: 500000,
+          },
         },
-      },
-    ],
-    meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
-  });
-  mount(<ManagerPayments />);
-  expect(await screen.findByText("Completed bookings awaiting payment")).toBeTruthy();
-  expect(screen.getByText(/FW-1001.*Garden feast.*Apr 18, 2027/)).toBeTruthy();
-  expect(screen.getByText("BDT 2,500 refunded")).toBeTruthy();
-  expect(screen.getAllByText("BDT 5,000")).toHaveLength(2);
-});
+      ],
+      meta: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+    });
+    mount(<ManagerPayments />);
+    expect(await screen.findByText("Bookings awaiting payment")).toBeTruthy();
+    expect(api.awaiting).toHaveBeenCalledWith(expect.objectContaining({ awaitingPayment: true }));
+    expect(api.awaiting.mock.calls[0]?.[0].view).toBeUndefined();
+    expect(screen.getByText("1 unpaid booking")).toBeTruthy();
+    expect(screen.getByText(/FW-1001.*Garden feast.*Apr 18, 2027/)).toBeTruthy();
+    expect(screen.getByText("BDT 2,500 refunded")).toBeTruthy();
+    expect(screen.getAllByText("BDT 5,000")).toHaveLength(2);
+  },
+);

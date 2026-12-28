@@ -43,7 +43,7 @@ const booking = (status: ManagerBooking["bookingStatus"] = "Pending"): ManagerBo
   eventDate: "2027-05-01",
   guestCount: 40,
   venue: "Dhaka",
-  canPay: status === "Completed",
+  canPay: status === "Awaiting Payment" || status === "Completed",
   actions: [],
   customerName: "Ari Rahman",
   customerEmail: "ari@example.test",
@@ -69,18 +69,45 @@ function pageOf(item: ManagerBooking) {
 
 test("manager request decisions require confirmation before sending the accept action", async () => {
   const pending = booking();
-  mocks.list.mockResolvedValue(pageOf(pending));
-  mocks.get.mockResolvedValue(pending);
-  mocks.decide.mockResolvedValue({ ...pending, bookingStatus: "Confirmed", version: 3 });
+  const accepted = { ...booking("Awaiting Payment"), version: 3 };
+  mocks.list.mockResolvedValueOnce(pageOf(pending)).mockResolvedValue(pageOf(accepted));
+  mocks.get.mockResolvedValue(accepted);
+  mocks.decide.mockResolvedValue(accepted);
   renderPage(<ManagerBookingRequests />);
 
   await screen.findByText("Ari Rahman");
   fireEvent.click(screen.getByRole("button", { name: "Accept" }));
   expect(await screen.findByRole("heading", { name: "Accept this booking request?" })).toBeTruthy();
+  expect(screen.getByText(/confirmed after payment is verified/)).toBeTruthy();
   expect(mocks.decide).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Confirm acceptance" }));
 
   await waitFor(() => expect(mocks.decide).toHaveBeenCalledWith(pending, "accept"));
+  expect(await screen.findByRole("cell", { name: "Awaiting Payment" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+});
+
+test("accepted requests can be filtered and stay out of event progress until payment", async () => {
+  const accepted = booking("Awaiting Payment");
+  mocks.list.mockResolvedValue(pageOf(accepted));
+  mocks.get.mockResolvedValue(accepted);
+  renderPage(<ManagerBookingRequests />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Filter by status" }), {
+    target: { value: "Awaiting Payment" },
+  });
+  await waitFor(() =>
+    expect(mocks.list).toHaveBeenCalledWith(
+      expect.objectContaining({ view: "requests", bookingStatus: "Awaiting Payment" }),
+    ),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Details" }));
+  expect(await screen.findByText("Customer can pay now")).toBeTruthy();
+  expect(screen.getByText("Current status").closest("li")?.textContent).toContain(
+    "Awaiting Payment",
+  );
+  expect(
+    screen.queryByRole("button", { name: /Move to|Accept request|Reject request/ }),
+  ).toBeNull();
 });
 
 test("confirmed event drawer shows detailed immutable terms and guarded stage confirmation", async () => {
@@ -101,7 +128,7 @@ test("confirmed event drawer shows detailed immutable terms and guarded stage co
   expect(await screen.findByText("Seasonal lunch")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Move to Completed" }));
   expect(await screen.findByRole("heading", { name: "Move event to Completed?" })).toBeTruthy();
-  expect(screen.getByText(/payment status will not be changed/i)).toBeTruthy();
+  expect(screen.getByText(/payment status will stay the same/i)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Confirm status change" }));
 
   await waitFor(() => expect(mocks.advance).toHaveBeenCalledWith(inProgress));

@@ -351,6 +351,14 @@ test("an invalid filter link offers a clean slate without querying the catalogue
   expect(calls()).toHaveLength(0);
 });
 
+test("resetting an invalid dashboard filter keeps the customer in Explore packages", () => {
+  const basePath = "/dashboard/customer/packages";
+  window.history.replaceState(null, "", basePath + "?page=0");
+  mount(<Catalogue basePath={basePath} />);
+  expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe(basePath);
+  expect(calls()).toHaveLength(0);
+});
+
 test("the filter form rejects an inverted price range before applying it", async () => {
   const categories = {
     data: [category],
